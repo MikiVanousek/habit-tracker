@@ -70,7 +70,9 @@ test('tap a field to change it; Enter saves, and it survives a reload', async ({
   await page.getByRole('textbox', { name: 'Name' }).fill('Read books')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Read books' })).toBeVisible()
-  await page.reload()
+  await page.reload() // details stay open
+  await expect(page.getByRole('heading', { level: 1, name: 'Read books' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back' }).tap()
   await expect(page.getByRole('group', { name: 'Read books' })).toBeVisible()
 })
 

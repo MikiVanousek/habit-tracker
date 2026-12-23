@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
 import { STATES, dayOf, markKey, merge, parseBackup, project, update } from './model'
 import type { Details, Entry, Habit, HabitState, Status } from './model'
 import { Detail, STATE_LABEL } from './Detail'
+import { useScreen } from './nav'
 import type { LocalStore } from './store'
 import { phoneCheck, useUpdate } from './pwa'
 import type { PhoneCheck } from './pwa'
@@ -58,14 +59,10 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
     }
   }, [])
 
-  const [tab, setTab] = useState<Tab>('tracking')
+  const nav = useScreen()
+  const { tab } = nav.screen
   const [filter, setFilter] = useState<Filter>('all') // kept while switching tabs
-  const [openId, setOpenId] = useState<string | null>(null) // the habit whose details are shown
-  const opened = habits.find((h) => h.id === openId)
-  const open = (id: string | null) => {
-    setOpenId(id)
-    scrollTo(0, 0)
-  }
+  const opened = habits.find((h) => h.id === nav.screen.openId)
   const change = (habitId: string, fields: Details) => add([{ ...stamp(habitId), kind: 'set', ...fields }])
 
   /** A new habit starts in the state being shown, or in the Queue when showing all. */
@@ -91,14 +88,14 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
             habit={opened}
             marks={marks}
             today={state.day}
-            onBack={() => open(null)}
+            onBack={nav.back}
             onChange={(fields) => change(opened.id, fields)}
           />
         ) : tab === 'tracking' ? (
-          <Today habits={habits.filter((h) => h.state === 'tracking')} marks={marks} day={state.day} onMark={mark} onOpen={open} />
+          <Today habits={habits.filter((h) => h.state === 'tracking')} marks={marks} day={state.day} onMark={mark} onOpen={nav.openDetails} />
         ) : (
           <>
-            <Explore habits={habits} filter={filter} onFilter={setFilter} onAdd={addHabit} onOpen={open} />
+            <Explore habits={habits} filter={filter} onFilter={setFilter} onAdd={addHabit} onOpen={nav.openDetails} />
             <Data entries={state.entries} onImport={add} onError={(error) => dispatch({ type: 'failed', error })} />
           </>
         )}
@@ -111,10 +108,7 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            onClick={() => {
-              setTab(t.id)
-              open(null)
-            }}
+            onClick={() => nav.showTab(t.id)}
           >
             {t.label}
           </button>
@@ -174,8 +168,7 @@ function Explore(p: { habits: Habit[]; filter: Filter; onFilter(f: Filter): void
   )
 }
 
-type Tab = 'tracking' | 'explore'
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: 'tracking' | 'explore'; label: string }[] = [
   { id: 'tracking', label: 'Tracking' },
   { id: 'explore', label: 'Explore' },
 ]
