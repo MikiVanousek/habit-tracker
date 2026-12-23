@@ -243,52 +243,50 @@ function Today(p: {
   onMark(h: Habit, s: Status): void
   onOpen(id: string): void
 }) {
-  // A habit moving between the lists (marked, or its mark cleared) folds away where it was,
-  // then unfolds in the other list. Both are quick; the CSS has the timing.
-  type Phase = 'leaving top' | 'leaving bottom' | 'arriving'
-  const [moving, setMoving] = useState<ReadonlyMap<string, Phase>>(new Map())
+  // A habit moving between the lists (marked, or its mark cleared) folds away where it was while,
+  // at the same time, it unfolds in the other list. Space lost above is gained below, so what
+  // sits between them stays still. The fading copy is hidden from screen readers.
+  const [moving, setMoving] = useState<ReadonlyMap<string, { from: 'top' | 'bottom'; height: number }>>(new Map())
   const isMarked = (h: Habit) => p.marked.includes(h)
-  const inTop = (h: Habit) => {
-    const phase = moving.get(h.id)
-    return phase === 'leaving top' || (phase !== 'leaving bottom' && !isMarked(h))
-  }
-  const top = p.tracked.filter(inTop)
-  const bottom = p.tracked.filter((h) => !inTop(h))
+  const top = p.tracked.filter((h) => moving.has(h.id) || !isMarked(h))
+  const bottom = p.tracked.filter((h) => moving.has(h.id) || isMarked(h))
   const left = p.toMark.length
 
-  // Each step also has a timer, in case animationend never comes (it can be skipped).
-  const step = (id: string, from: Phase | 'arriving', to: Phase | null) =>
+  const done = (id: string) =>
     setMoving((m) => {
-      const phase = m.get(id)
-      if (!phase || (from === 'arriving' ? phase !== 'arriving' : phase === 'arriving')) return m
+      if (!m.has(id)) return m
       const next = new Map(m)
-      if (to) next.set(id, to)
-      else next.delete(id)
+      next.delete(id)
       return next
     })
-  const unfold = (id: string) => {
-    step(id, 'leaving top', 'arriving')
-    setTimeout(() => step(id, 'arriving', null), 150)
-  }
-  const mark = (h: Habit, s: Status) => {
+  const mark = (h: Habit, s: Status, e: Event) => {
     unlockSound()
     const clearing = p.marks.get(markKey(h.id, p.day)) === s
     if (isMarked(h) === clearing && !moving.has(h.id)) {
-      setMoving((m) => new Map(m).set(h.id, isMarked(h) ? 'leaving bottom' : 'leaving top'))
-      setTimeout(() => unfold(h.id), 150)
+      const height = (e.currentTarget as HTMLElement).closest('li')?.offsetHeight ?? 60
+      setMoving((m) => new Map(m).set(h.id, { from: isMarked(h) ? 'bottom' : 'top', height }))
+      setTimeout(() => done(h.id), 300) // in case animationend never comes (it can be skipped)
     }
     p.onMark(h, s)
   }
-  const animationEnd = (id: string) => (moving.get(id) === 'arriving' ? step(id, 'arriving', null) : unfold(id))
 
   const title = new Date(`${p.day}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
-  const row = (h: Habit) => {
+  const row = (list: 'top' | 'bottom') => (h: Habit) => {
     const current = p.marks.get(markKey(h.id, p.day))
+    const move = moving.get(h.id)
+    const leaving = move?.from === list
     // A marked habit is coloured in with its mark.
-    const phase = moving.get(h.id)
-    const cls = [current, phase && (phase === 'arriving' ? 'arriving' : 'leaving')].filter(Boolean).join(' ')
+    const cls = [current, move && (leaving ? 'leaving' : 'arriving')].filter(Boolean).join(' ')
     return (
-      <li key={h.id} role="group" aria-label={h.name} class={cls || undefined} onAnimationEnd={() => animationEnd(h.id)}>
+      <li
+        key={h.id}
+        role="group"
+        aria-label={h.name}
+        aria-hidden={leaving || undefined}
+        class={cls || undefined}
+        style={move && `--h: ${move.height}px`}
+        onAnimationEnd={() => !leaving && done(h.id)}
+      >
         <button type="button" class="name" onClick={() => p.onOpen(h.id)}>{h.name}</button>
         {CHOICES.map((c) =>
           c.status === 'partial' && !h.partial ? (
@@ -300,7 +298,7 @@ function Today(p: {
               class={c.status}
               aria-label={c.label}
               aria-pressed={current === c.status}
-              onClick={() => mark(h, c.status)}
+              onClick={(e) => mark(h, c.status, e)}
             >
               {c.icon}
             </button>
@@ -334,11 +332,11 @@ function Today(p: {
             : `${left} left to mark`}
       </p>
       {p.result && <svg class="day-icon" viewBox="0 0 24 24" aria-hidden="true">{RESULT_ICON[p.result]}</svg>}
-      {top.length > 0 && <ul class="list checkin" aria-label="To mark">{top.map(row)}</ul>}
+      {top.length > 0 && <ul class="list checkin" aria-label="To mark">{top.map(row('top'))}</ul>}
       {bottom.length > 0 && (
         <>
           <h2 id="marked" class="small">Marked today</h2>
-          <ul class="list checkin" aria-labelledby="marked">{bottom.map(row)}</ul>
+          <ul class="list checkin" aria-labelledby="marked">{bottom.map(row('bottom'))}</ul>
         </>
       )}
     </>

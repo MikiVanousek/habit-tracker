@@ -138,14 +138,22 @@ test('days when a habit was not tracked show its status instead', async ({ page 
   await expect(day(page, '23 December: Acquired')).toHaveClass(/status/)
 })
 
-test('a habit can be deleted from its details, after confirming', async ({ page }) => {
+test('deleting a habit needs its name typed out', async ({ page }) => {
   await details(page, 'Run')
-  page.once('dialog', (d) => d.dismiss()) // changed my mind
   await page.getByRole('button', { name: 'Delete habit' }).tap()
+  const dialog = page.getByRole('dialog', { name: 'Delete “Run”?' })
+  const confirm = dialog.getByRole('button', { name: 'Delete', exact: true })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(dialog).toBeHidden()
   await expect(page.getByRole('heading', { level: 1, name: 'Run' })).toBeVisible()
 
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Delete habit' }).tap()
+  const typed = dialog.getByRole('textbox', { name: 'Type the name to confirm' })
+  await typed.fill('run') // not quite
+  await expect(confirm).toBeDisabled()
+  await typed.fill('Run')
+  await confirm.tap()
   await expect(page.getByRole('heading', { name: 'Wednesday 23 December' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Run' })).toHaveCount(0)
   await page.reload()

@@ -15,6 +15,7 @@ type Props = {
 
 /** One habit: its calendar, stats, and every detail, each changed by tapping it. */
 export function Detail({ categories, habit, marks, today, onBack, onChange, onDelete }: Props) {
+  const [deleting, setDeleting] = useState(false)
   const s = stats(marks, habit, habit.since, today)
   const percent = s.days ? Math.round((s.done / s.days) * 100) : 0
 
@@ -46,14 +47,39 @@ export function Detail({ categories, habit, marks, today, onBack, onChange, onDe
         <Field label="Notes" value={habit.notes} multiline onSave={(notes) => onChange({ notes })} />
       </div>
 
-      <button
-        type="button"
-        class="delete"
-        onClick={() => confirm(`Delete “${habit.name}”? It disappears with its history. To keep the history, set it to Dropped instead.`) && onDelete()}
-      >
-        Delete habit
-      </button>
+      <button type="button" class="delete" onClick={() => setDeleting(true)}>Delete habit</button>
+      {deleting && <ConfirmDelete name={habit.name} onCancel={() => setDeleting(false)} onDelete={onDelete} />}
     </article>
+  )
+}
+
+/** Deleting can't be undone from the app, so the name has to be typed out first. */
+function ConfirmDelete(p: { name: string; onCancel(): void; onDelete(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [typed, setTyped] = useState('')
+  useLayoutEffect(() => dialog.current?.showModal(), [])
+  const matches = typed.trim() === p.name
+  return (
+    <dialog ref={dialog} class="confirm" aria-labelledby="confirm-title" onClose={p.onCancel}>
+      <form
+        method="dialog"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (matches) p.onDelete()
+        }}
+      >
+        <h2 id="confirm-title">Delete “{p.name}”?</h2>
+        <p class="muted">It disappears with all its history. To keep the history, set it to Dropped instead.</p>
+        <label class="field editing">
+          <span class="label">Type <strong>{p.name}</strong> to confirm</span>
+          <input aria-label="Type the name to confirm" value={typed} onInput={(e) => setTyped(e.currentTarget.value)} autocomplete="off" autocapitalize="off" spellcheck={false} />
+        </label>
+        <div class="buttons">
+          <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
+          <button type="submit" class="danger" disabled={!matches}>Delete</button>
+        </div>
+      </form>
+    </dialog>
   )
 }
 

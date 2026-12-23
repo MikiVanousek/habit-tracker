@@ -38,7 +38,7 @@ button, .button {
 button.back { min-height: 2.5rem; padding: .25rem .75rem .25rem .25rem; border: 0; background: none; color: var(--muted); }
 
 /* ---- A list of cards ---- */
-.list { display: grid; gap: .6rem; margin: 1.25rem 0; }
+.list { display: flex; flex-direction: column; gap: .6rem; margin: 1.25rem 0; } /* flex, so a folding row can take its gap with it */
 .list > li { border-radius: .8rem; background: var(--card); overflow-wrap: anywhere; }
 
 /* ---- Tracking: one row per habit, name and mark buttons ---- */
@@ -58,13 +58,18 @@ h2.small + .list { margin-top: .5rem; }
 .checkin > li.done { background: color-mix(in srgb, var(--done) 22%, var(--card)); }
 .checkin > li.partial { background: color-mix(in srgb, var(--partial) 22%, var(--card)); }
 .checkin > li.missed { background: color-mix(in srgb, var(--missed) 22%, var(--card)); }
-/* Moving between the lists: folds flat where it was, unfolds where it lands. Fast on purpose. */
+/* Moving between the lists: folds flat where it was while it unfolds where it lands, at once.
+   The negative margin takes back the gap to the next row, so nothing snaps at the end. */
 .checkin > li.leaving, .checkin > li.arriving { overflow: hidden; pointer-events: none; }
-.checkin > li.leaving { animation: fold 55ms ease-in forwards; }
-.checkin > li.arriving { animation: fold 55ms ease-out reverse; }
+.checkin > li.leaving { animation: fold 110ms ease-out forwards; }
+.checkin > li.arriving { animation: unfold 110ms ease-out both; }
 @keyframes fold {
-  from { max-height: 4rem; }
-  to { max-height: 0; padding-block: 0; margin-block: -.3rem; opacity: 0; }
+  from { max-height: var(--h); }
+  to { max-height: 0; padding-block: 0; margin-bottom: -.6rem; opacity: 0; }
+}
+@keyframes unfold {
+  from { max-height: 0; padding-block: 0; margin-bottom: -.6rem; opacity: 0; }
+  to { max-height: var(--h); }
 }
 @media (prefers-reduced-motion: reduce) { .checkin > li.leaving, .checkin > li.arriving { animation-duration: 1ms; } }
 
@@ -168,6 +173,18 @@ h2.small + .list { margin-top: .5rem; }
 
 /* Deleting is rare and final, so it sits last, quiet until read. */
 .detail .delete { width: 100%; margin-top: 1rem; border-color: transparent; background: none; color: var(--missed); }
+
+/* Confirming a delete: a centred card over a dimmed screen. */
+dialog.confirm {
+  width: min(28rem, calc(100% - 2rem)); padding: 1.25rem; border: 0; border-radius: 1rem;
+  background: var(--bg); color: var(--text);
+}
+dialog.confirm::backdrop { background: rgb(0 0 0 / .45); }
+dialog.confirm h2 { margin: 0 0 .5rem; padding: 0; border: 0; font-size: 1.15rem; }
+dialog.confirm .field { margin: 1rem 0; }
+dialog.confirm .buttons { justify-content: flex-end; }
+dialog.confirm .danger { border: 0; background: var(--missed); color: var(--bg); font-weight: 600; }
+dialog.confirm .danger:disabled { opacity: .35; cursor: default; }
 
 /* ---- New habit ---- */
 .new-habit .fields { margin: 1.25rem 0; }
