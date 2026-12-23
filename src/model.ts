@@ -42,6 +42,7 @@ export type Entry =
   | (Base & { kind: 'habit'; name: string; day?: string })
   | (Base & { kind: 'mark'; day: string; status: Status | null }) // null = cleared
   | (Base & { kind: 'set'; day?: string } & Details) // only the fields that changed
+  | (Base & { kind: 'delete' }) // the habit is hidden for good; its entries stay
   | (Omit<Base, 'habitId'> & { kind: 'category'; categoryId: string; name: string; color?: number }) // a new status, or a new name
 
 export type Habit = Omit<Details, 'name' | 'state'> & {
@@ -100,6 +101,7 @@ export function stateOn(habit: Habit, day: string): HabitState {
  */
 export function project(entries: Entry[]): View {
   const categories = new Map(BUILT_IN.map((c) => [c.id, { ...c }]))
+  const deleted = new Set<string>()
   const sameAs = new Map<string, string>() // a status id → the earlier status with the same name
   const habits = new Map<string, Habit>()
   const marks = new Map<string, Status>()
@@ -128,6 +130,8 @@ export function project(entries: Entry[]): View {
       for (const f of TEXT_FIELDS) if (typeof e[f] === 'string') h[f] = e[f]
       const state = typeof e.state === 'string' ? (sameAs.get(e.state) ?? e.state) : undefined
       if (state && categories.has(state)) setState(h, state, dayOfEntry(e))
+    } else if (e.kind === 'delete') {
+      deleted.add(e.habitId) // final, whatever arrives later from a device that hadn't heard yet
     } else if (e.kind === 'mark' && STATUSES.includes(e.status)) {
       if (e.status === null) marks.delete(markKey(e.habitId, e.day))
       else marks.set(markKey(e.habitId, e.day), e.status)
@@ -140,7 +144,7 @@ export function project(entries: Entry[]): View {
     const h = habits.get(habitId)
     if (h && day < h.since) h.since = day
   }
-  return { categories: [...categories.values()], habits: [...habits.values()], marks }
+  return { categories: [...categories.values()], habits: [...habits.values()].filter((h) => !deleted.has(h.id)), marks }
 }
 
 /** Moves a calendar day by n days. Works on the text alone, so time zones and clock changes don't matter. */
@@ -257,7 +261,7 @@ export function parseBackup(text: string): Entry[] {
   for (const e of data) {
     const ok =
       e && e.v === 1 && isText(e.id) && isText(e.at) && !Number.isNaN(Date.parse(e.at)) && isText(e.kind) &&
-      (!['habit', 'mark', 'set'].includes(e.kind) || isText(e.habitId)) &&
+      (!['habit', 'mark', 'set', 'delete'].includes(e.kind) || isText(e.habitId)) &&
       (e.kind !== 'category' || (isText(e.categoryId) && isText(e.name))) &&
       (e.day === undefined || isText(e.day)) &&
       (e.kind !== 'habit' || isText(e.name)) &&

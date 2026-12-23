@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { editHabit, mark, newHabit, newStatus, stamper } from '../../src/actions'
+import { deleteHabit, editHabit, mark, newHabit, newStatus, stamper } from '../../src/actions'
 import type { Context } from '../../src/actions'
-import { merge, project, markKey, BUILT_IN } from '../../src/model'
+import { checkin, merge, parseBackup, project, markKey, BUILT_IN } from '../../src/model'
 import type { Entry } from '../../src/model'
 
 /** A fake device: a controllable clock, predictable ids, and a day. */
@@ -92,4 +92,39 @@ test('status colours are kept for good, and wrap after 32', () => {
   const s5 = d.view.categories.find((c) => c.name === 'S5')!
   d.add({ v: 1, id: 'rename', at: '2030-01-01T00:00:00.000Z', kind: 'category', categoryId: s5.id, name: 'Five', color: 31 })
   expect(d.view.categories.find((c) => c.id === s5.id)).toMatchObject({ name: 'Five', color: s5.color })
+})
+
+test('deleting a habit hides it everywhere, but nothing is removed from the history', () => {
+  const d = device()
+  d.add(newHabit('Test habit', { state: 'tracking' }, d.ctx))
+  d.add(newHabit('Read', { state: 'tracking' }, d.ctx))
+  const id = d.view.habits[0]!.id
+  d.add(mark(d.view.marks, id, '2026-12-23', 'done', d.ctx))
+  const before = d.entries.length
+  d.add(deleteHabit(id, d.ctx))
+  expect(d.entries).toHaveLength(before + 1)
+  expect(d.view.habits.map((h) => h.name)).toEqual(['Read'])
+  expect(checkin(d.view, '2026-12-23').tracked.map((h) => h.name)).toEqual(['Read'])
+})
+
+test('a deleted habit stays deleted when another device edits or marks it later', () => {
+  const d = device()
+  d.add(newHabit('Test habit', { state: 'tracking' }, d.ctx))
+  const id = d.view.habits[0]!.id
+  d.add(deleteHabit(id, d.ctx))
+  // Arriving later from a device that hadn't heard of the deletion yet.
+  d.add([
+    { v: 1, id: 'late-1', at: '2030-01-01T00:00:00.000Z', kind: 'set', habitId: id, name: 'Renamed' },
+    { v: 1, id: 'late-2', at: '2030-01-01T00:00:01.000Z', kind: 'mark', habitId: id, day: '2029-12-31', status: 'done' },
+  ])
+  expect(d.view.habits).toEqual([])
+})
+
+test('a version that knows nothing of deleting keeps the entry and still imports the backup', () => {
+  const d = device()
+  d.add(newHabit('Test habit', {}, d.ctx))
+  d.add(deleteHabit(d.view.habits[0]!.id, d.ctx))
+  const entry = d.entries.at(-1)!
+  expect(entry.kind).not.toBe('set') // its own kind, so older versions skip it rather than misread it
+  expect(parseBackup(JSON.stringify(d.entries))).toHaveLength(d.entries.length)
 })

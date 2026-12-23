@@ -137,3 +137,19 @@ test('days when a habit was not tracked show its status instead', async ({ page 
   await expect(day(page, '22 December: done')).toBeVisible() // marked, so the mark shows
   await expect(day(page, '23 December: Acquired')).toHaveClass(/status/)
 })
+
+test('a habit can be deleted from its details, after confirming', async ({ page }) => {
+  await details(page, 'Run')
+  page.once('dialog', (d) => d.dismiss()) // changed my mind
+  await page.getByRole('button', { name: 'Delete habit' }).tap()
+  await expect(page.getByRole('heading', { level: 1, name: 'Run' })).toBeVisible()
+
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Delete habit' }).tap()
+  await expect(page.getByRole('heading', { name: 'Wednesday 23 December' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Run' })).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('tab', { name: 'Explore' }).tap()
+  await expect(page.getByRole('listitem', { name: 'Read' })).toBeVisible()
+  await expect(page.getByRole('listitem', { name: 'Run' })).toHaveCount(0)
+})

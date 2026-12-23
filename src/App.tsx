@@ -92,6 +92,10 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
         today={state.day}
         onBack={nav.back}
         onChange={(fields) => change(opened.id, fields)}
+        onDelete={() => {
+          add(act.deleteHabit(opened.id, ctx))
+          nav.back()
+        }}
       />
     )
   } else if (adding) {

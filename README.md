@@ -8,8 +8,9 @@
 
 [![Test and deploy](https://github.com/MikiVanousek/habit-tracker/actions/workflows/deploy.yml/badge.svg)](https://github.com/MikiVanousek/habit-tracker/actions/workflows/deploy.yml)
 ![Runtime dependencies: 1](https://img.shields.io/badge/runtime_deps-1_(Preact)-673ab8)
-![Tests: 154](https://img.shields.io/badge/tests-154-2f6fd6)
+![Tests: 158](https://img.shields.io/badge/tests-158-2f6fd6)
 ![Works offline](https://img.shields.io/badge/works-offline-0e8f95)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6b7280)](LICENSE)
 
 <br>
 
@@ -29,7 +30,7 @@
 - 🌗 **Partial counts** · Say what "partial" means for a habit, or leave it out and that habit gets no partial button.
 - 🗂️ **Statuses** · Tracking, Queue, Acquired, Dropped, plus any you add. Each gets its own colour, never one that looks like a mark.
 - 📅 **Calendar & stats** · A month calendar per habit, colour-coded by mark and status, with totals and a success rate.
-- ✏️ **Tap to edit** · Name, what done and partial mean, notes and status. Tap a field, type, tap away.
+- ✏️ **Tap to edit** · Name, what done and partial mean, notes and status. Tap a field, type, tap away. Made one by mistake? Delete it.
 - 📱 **A real phone app** · Install it to the home screen. It works offline, and the back gesture moves through the app.
 - 🌍 **Time-zone proof** · A day is the day you saw, wherever you are. Fly across the date line and nothing moves.
 - 🔒 **Yours** · No account, no server, no tracking. The data lives in your browser.
@@ -72,8 +73,12 @@ pnpm dev
 
 | Command | What it does |
 |---|---|
-| `pnpm test:data` | 86 logic tests, no browser, about 3 s: models, actions, time zones, devices apart for days |
-| `pnpm test:ui` | 68 tests that drive the built app in a phone-sized Chromium, the way a person would |
+| `pnpm test:data` | 89 logic tests, no browser, about 3 s: models, actions, time zones, devices apart for days |
+| `pnpm test:ui` | 69 tests that drive the built app in a phone-sized Chromium, the way a person would |
 | `pnpm test` | Both. Every push to `main` runs them, then deploys to GitHub Pages. |
 
 **Stack:** Preact, TypeScript and Vite, with no router, state library or CSS framework. `src/model.ts` and `src/actions.ts` are pure logic, `src/store.ts` is the only file that touches storage, and the screens only draw. [CLAUDE.md](CLAUDE.md) has the rules that keep saved data safe.
+
+## License
+
+[MIT](LICENSE)

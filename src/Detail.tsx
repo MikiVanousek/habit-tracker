@@ -10,10 +10,11 @@ type Props = {
   today: string
   onBack(): void
   onChange(fields: Details): void
+  onDelete(): void
 }
 
 /** One habit: its calendar, stats, and every detail, each changed by tapping it. */
-export function Detail({ categories, habit, marks, today, onBack, onChange }: Props) {
+export function Detail({ categories, habit, marks, today, onBack, onChange, onDelete }: Props) {
   const s = stats(marks, habit, habit.since, today)
   const percent = s.days ? Math.round((s.done / s.days) * 100) : 0
 
@@ -44,6 +45,14 @@ export function Detail({ categories, habit, marks, today, onBack, onChange }: Pr
         <Field label="Partial means" value={habit.partial} onSave={(partial) => onChange({ partial })} />
         <Field label="Notes" value={habit.notes} multiline onSave={(notes) => onChange({ notes })} />
       </div>
+
+      <button
+        type="button"
+        class="delete"
+        onClick={() => confirm(`Delete “${habit.name}”? It disappears with its history. To keep the history, set it to Dropped instead.`) && onDelete()}
+      >
+        Delete habit
+      </button>
     </article>
   )
 }

@@ -48,6 +48,11 @@ export function editHabit(habitId: string, fields: Details, ctx: Context): Entry
   return { ...ctx.stamp(), habitId, kind: 'set', ...fields, ...(fields.state ? { day: ctx.day } : {}) }
 }
 
+/** Deletes a habit: it disappears from every screen. Its history stays, as everything does. */
+export function deleteHabit(habitId: string, ctx: Context): Entry {
+  return { ...ctx.stamp(), habitId, kind: 'delete' }
+}
+
 /** A new status. It takes the next colour, for good. Null when empty or the name is taken. */
 export function newStatus(name: string, categories: Category[], ctx: Context): Entry | null {
   const n = name.trim()
