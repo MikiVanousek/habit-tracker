@@ -7,8 +7,11 @@ import type { PhoneCheck } from './pwa'
 
 declare const __BUILD__: string
 
-/** Export and import work and are tested, but are hidden until they get proper feedback. */
-const SHOW_BACKUP = false
+/**
+ * Export and import work and are tested, but stay hidden until they give proper feedback.
+ * Opening the app with ?backup at the end of its address shows them.
+ */
+const SHOW_BACKUP = new URLSearchParams(location.search).has('backup')
 
 type Props = {
   categories: Category[]
@@ -19,14 +22,13 @@ type Props = {
 }
 
 export function Settings(p: Props) {
-  const taken = (name: string) => p.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())
   return (
     <>
       <h1>Settings</h1>
 
       <h2>Statuses</h2>
       <p class="muted">Only Tracking habits are in the daily check-in. New statuses get the next colour.</p>
-      <ul class="statuses" aria-label="Statuses">
+      <ul class="list statuses" aria-label="Statuses">
         {p.categories.map((c) => (
           <li key={c.id} style={colorStyle(p.categories, c.id)}>
             <span class="dot" />
@@ -35,11 +37,12 @@ export function Settings(p: Props) {
         ))}
       </ul>
       <form
+        class="inline"
         onSubmit={(e) => {
           e.preventDefault()
           const input = e.currentTarget.elements.namedItem('status') as HTMLInputElement
           const name = input.value.trim()
-          if (name && !taken(name)) p.onAddCategory(name)
+          if (name) p.onAddCategory(name) // empty or taken names are refused there
           input.value = ''
         }}
       >

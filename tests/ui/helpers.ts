@@ -1,13 +1,13 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import type { Entry } from '../src/model'
-import { DB, TABLE } from '../src/store'
-import { SAMPLE } from './sample'
+import type { Entry } from '../../src/model'
+import { DB, TABLE } from '../../src/store'
+import { SAMPLE } from '../sample'
 
 /** Every test begins from an explicit database and a fixed time. */
-export async function start(page: Page, db: Entry[] = SAMPLE, now = '2026-12-23T12:00:00+09:00') {
+export async function start(page: Page, db: Entry[] = SAMPLE, now = '2026-12-23T12:00:00+09:00', path = '/') {
   await page.clock.install({ time: new Date(now) })
-  await page.goto('/')
+  await page.goto(path)
   await page.evaluate(seed, { db, name: DB, table: TABLE })
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

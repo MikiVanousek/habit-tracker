@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { addDays, markKey, merge, parseBackup, project, stateOn, stats } from '../src/model'
-import type { Entry } from '../src/model'
-import { SAMPLE } from './sample'
+import { addDays, markKey, merge, parseBackup, project, stateOn, stats } from '../../src/model'
+import type { Entry } from '../../src/model'
+import { SAMPLE } from '../sample'
 
 // Pure logic: no page needed.
 
@@ -17,7 +17,7 @@ const fromTheFuture = [
 
 test('entries from a newer version are ignored on screen', () => {
   const view = project(merge([], [habit, done, ...fromTheFuture]))
-  expect(view.habits).toEqual([{ id: 'read', name: 'Read', state: 'tracking', created: habit.at, history: [{ day: '2026-12-01', state: 'tracking' }] }])
+  expect(view.habits).toEqual([{ id: 'read', name: 'Read', state: 'tracking', since: '2026-12-01', history: [{ day: '2026-12-01', state: 'tracking' }] }])
   expect(view.marks.get(markKey('read', '2026-12-23'))).toBe('done')
   expect(view.marks.has(markKey('read', '2026-12-24'))).toBe(false)
 })
@@ -60,7 +60,7 @@ test('habit details: each field keeps its own latest value', () => {
     set('s3', '2026-12-04T00:00:00.000Z', { success: '20 pages', name: 'Read a book' }),
   ]))
   expect(view.habits).toEqual([
-    { id: 'read', name: 'Read a book', state: 'tracking', success: '20 pages', notes: 'before bed', created: habit.at,
+    { id: 'read', name: 'Read a book', state: 'tracking', success: '20 pages', notes: 'before bed', since: '2026-12-01',
       history: [{ day: '2026-12-01', state: 'tracking' }, { day: '2026-12-02', state: 'tracking' }] },
   ])
 })
@@ -85,9 +85,18 @@ test('days are counted as calendar text, across months and years', () => {
   expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
 })
 
-test('a habit remembers when it was created', () => {
-  const renamed = { ...habit, id: 'h2', at: '2026-12-09T00:00:00.000Z', name: 'Read more' }
-  expect(project(merge([], [habit, renamed])).habits[0]?.created).toBe('2026-12-01T00:00:00.000Z')
+test('a habit remembers the day it was created, even after a rename', () => {
+  const renamed = { ...habit, id: 'h2', at: '2026-12-09T00:00:00.000Z', name: 'Read more', day: '2026-12-09' }
+  expect(project(merge([], [{ ...habit, day: '2026-11-30' }, renamed])).habits[0]?.since).toBe('2026-11-30')
+})
+
+test('recorded days are used as they are, not worked out from the time', () => {
+  // Created at 23:30 UTC on the 1st, but it was already the 2nd where the user was.
+  const late = { ...habit, at: '2026-12-01T23:30:00.000Z', day: '2026-12-02' }
+  const set = { ...base, id: 's', at: '2026-12-05T23:30:00.000Z', kind: 'set', state: 'queue', day: '2026-12-06' } as Entry
+  const h = project(merge([], [late, set])).habits[0]!
+  expect(h.since).toBe('2026-12-02')
+  expect(h.history).toEqual([{ day: '2026-12-02', state: 'tracking' }, { day: '2026-12-06', state: 'queue' }])
 })
 
 test('stats count every day from the first to today, unmarked included', () => {

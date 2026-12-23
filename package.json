@@ -8,7 +8,9 @@
     "check": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "pnpm build && playwright test"
+    "test": "pnpm test:data && pnpm test:ui",
+    "test:data": "playwright test -c playwright.data.config.ts",
+    "test:ui": "pnpm build && playwright test"
   },
   "dependencies": {
     "preact": "^11.3.0"

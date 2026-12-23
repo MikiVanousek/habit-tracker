@@ -20,11 +20,19 @@ A small personal PWA: Preact + TypeScript + Vite, hosted on GitHub Pages. Curren
 ## Testing
 - Test first: before building a feature, write a failing test from the user's description, then make it pass. The user doesn't read test code: don't stop to show it; ask in plain words only when the description is unclear.
 - UI tests find elements by role and label, the way a person would. They check behaviour, not looks; visual changes are reviewed in the browser.
-- Pure logic in `model.ts` (streaks, schedules) gets direct tests without a page.
+- Pure logic (streaks, schedules, anything computed) lives in `model.ts` or `actions.ts` and gets data tests.
 
 ## Structure
-- `src/model.ts`: pure logic (`update`, `project`, `merge`). No storage, DOM or clock.
+- `src/model.ts`: pure logic. The entry format, `merge`, `project` (history → what screens show), days, stats, calendar months, the check-in split. No storage, DOM or clock.
+- `src/actions.ts`: pure. Every change the user can make, as the entries it adds. Clock, ids and today's day are passed in.
 - `src/store.ts`: the only file that touches storage. The local database is always used. Cloud sync will be an optional extra beside it, pulling and pushing entries through `merge`.
-- `src/App.tsx`: UI. Save first, then show.
+- `src/App.tsx`: the app shell, Tracking and Explore. `src/Detail.tsx`, `src/NewHabit.tsx`, `src/Settings.tsx`: the other screens. UI only renders and calls actions. Save first, then show.
+- `src/nav.ts`: screens kept in the browser history, so the back gesture works.
+- `src/colors.ts`: the 32 status colours. `src/style.css`: by component; layout comes from classes, never from plain elements.
 - `src/pwa.ts`: service worker updates and phone checks.
-- Each test starts from an explicit database and a fixed time.
+
+## Tests
+- `tests/data/`: pure logic, no browser (`pnpm test:data`, under a second). Anything that isn't drawing goes in `model.ts` or `actions.ts` and is tested here.
+- `tests/ui/`: the built app in a phone-sized Chromium (`pnpm test:ui`). `pnpm test` runs both.
+- `tests/sample.ts`: the default database, six habits with varied history. Each test starts from an explicit database and a fixed time.
+- Backup buttons are hidden unless the address ends in `?backup`; their tests open it that way.

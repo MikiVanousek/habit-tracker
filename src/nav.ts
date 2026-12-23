@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 
 /**
  * Which screen is showing, kept in the browser history so the phone's back gesture moves
@@ -19,9 +19,8 @@ function current(): Screen {
     : ROOT
 }
 
-let pending: Screen | null = null // a screen to show once a history.back() has landed
-
 export function useScreen() {
+  const pending = useRef<Screen | null>(null) // a screen to show once a history.back() has landed
   // After a reload the history still holds the screen, so it is picked up again.
   const [screen, setScreen] = useState(() => {
     const s = current()
@@ -31,9 +30,9 @@ export function useScreen() {
 
   useEffect(() => {
     const onPop = () => {
-      if (pending) {
-        history.replaceState(pending, '')
-        pending = null
+      if (pending.current) {
+        history.replaceState(pending.current, '')
+        pending.current = null
       }
       setScreen(current())
       scrollTo(0, 0)
@@ -66,7 +65,7 @@ export function useScreen() {
       } else if (depth <= 1) {
         go(top, depth === 1) // replace the other tab (or Tracking's details) rather than stack on it
       } else {
-        pending = top // two deep in another tab: step back one, then swap that tab for this one
+        pending.current = top // two deep in another tab: step back one, then swap that tab for this one
         history.back()
       }
     },

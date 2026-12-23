@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { addDays, dayOf, markKey, stateOn, stats } from './model'
-import type { Category, Details, Habit, Status } from './model'
+import { calendarMonth, cleanEdit, shiftMonth, stats } from './model'
+import type { Category, DayKind, Details, Habit, Status } from './model'
 import { colorStyle } from './colors'
 
 type Props = {
@@ -14,8 +14,7 @@ type Props = {
 
 /** One habit: its calendar, stats, and every detail, each changed by tapping it. */
 export function Detail({ categories, habit, marks, today, onBack, onChange }: Props) {
-  const since = dayOf(new Date(habit.created))
-  const s = stats(marks, habit, since, today)
+  const s = stats(marks, habit, habit.since, today)
   const percent = s.days ? Math.round((s.done / s.days) * 100) : 0
 
   return (
@@ -23,7 +22,7 @@ export function Detail({ categories, habit, marks, today, onBack, onChange }: Pr
       <button type="button" class="back" onClick={onBack}>‹ Back</button>
       <h1>{habit.name}</h1>
 
-      <Calendar categories={categories} habit={habit} marks={marks} since={since} today={today} />
+      <Calendar categories={categories} habit={habit} marks={marks} today={today} />
 
       <ul class="stats" aria-label="Stats">
         <Stat label="Done" n={s.done} status="done" />
@@ -73,8 +72,8 @@ function Field(p: { label: string; value?: string; multiline?: boolean; required
     if (finished.current) return
     finished.current = true
     setEditing(false)
-    const v = text.current.trim()
-    if (save && v !== (p.value ?? '') && (v || !p.required)) p.onSave(v)
+    const v = cleanEdit(p.value, text.current, p.required)
+    if (save && v !== null) p.onSave(v)
   }
   const latest = useRef(finish)
   latest.current = finish
@@ -137,7 +136,7 @@ function Field(p: { label: string; value?: string; multiline?: boolean; required
   )
 }
 
-const LABEL: Record<Status | 'unmarked' | 'before' | 'upcoming' | 'status', string> = {
+const LABEL: Record<DayKind, string> = {
   done: 'done',
   partial: 'partial',
   missed: 'missed',
@@ -151,31 +150,20 @@ const LABEL: Record<Status | 'unmarked' | 'before' | 'upcoming' | 'status', stri
  * A month at a time, Monday first. Each day is coloured by its mark; a day when the habit
  * wasn't being tracked (in the Queue, Acquired, ...) and has no mark shows that status instead.
  */
-function Calendar(p: { categories: Category[]; habit: Habit; marks: Map<string, Status>; since: string; today: string }) {
+function Calendar(p: { categories: Category[]; habit: Habit; marks: Map<string, Status>; today: string }) {
   const [month, setMonth] = useState(p.today.slice(0, 7)) // "2026-12"
+  const { days: raw, offset, canGoBack, canGoForward } = calendarMonth(p.habit, p.marks, month, p.today)
   const [y, m] = month.split('-').map(Number) as [number, number]
-  const first = `${month}-01`
-  const length = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  const offset = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
   const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
-  const shift = (n: number) => setMonth(addDays(`${month}-15`, n * 30).slice(0, 7))
-
-  const days = Array.from({ length }, (_, i) => {
-    const day = addDays(first, i)
-    const mark = p.marks.get(markKey(p.habit.id, day))
-    const state = stateOn(p.habit, day)
-    const kind: keyof typeof LABEL =
-      day > p.today ? 'upcoming' : day < p.since ? 'before' : (mark ?? (state === 'tracking' ? 'unmarked' : 'status'))
-    const name = p.categories.find((c) => c.id === state)?.name ?? state
-    return { day, n: i + 1, kind, state, label: kind === 'status' ? name : LABEL[kind] }
-  })
+  const statusName = (id: string) => p.categories.find((c) => c.id === id)?.name ?? id
+  const days = raw.map((d) => ({ ...d, label: d.kind === 'status' ? statusName(d.state) : LABEL[d.kind] }))
 
   return (
     <section class="calendar">
       <header>
-        <button type="button" aria-label="Previous month" disabled={month <= p.since.slice(0, 7)} onClick={() => shift(-1)}>‹</button>
+        <button type="button" aria-label="Previous month" disabled={!canGoBack} onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
         <h2>{monthName} {y}</h2>
-        <button type="button" aria-label="Next month" disabled={month >= p.today.slice(0, 7)} onClick={() => shift(1)}>›</button>
+        <button type="button" aria-label="Next month" disabled={!canGoForward} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
       </header>
       <ol class="weekdays" aria-hidden="true">
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <li key={i}>{d}</li>)}

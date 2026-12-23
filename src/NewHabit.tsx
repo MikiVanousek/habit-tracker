@@ -18,13 +18,7 @@ export function NewHabit(p: Props) {
 
   const save = (e: Event) => {
     e.preventDefault()
-    if (!name.trim()) return
-    // Only what was filled in: an empty field stays unset rather than saved as ''.
-    const details: Details = { state }
-    if (success.trim()) details.success = success.trim()
-    if (partial.trim()) details.partial = partial.trim()
-    if (notes.trim()) details.notes = notes.trim()
-    p.onSave(name.trim(), details)
+    if (name.trim()) p.onSave(name, { state, success, partial, notes }) // cleaned up in newHabit()
   }
 
   return (

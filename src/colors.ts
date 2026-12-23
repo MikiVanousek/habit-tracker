@@ -13,8 +13,7 @@ export const PALETTE = [
 ] as const
 
 export function colorOf(categories: Category[], id: string): string {
-  const i = categories.findIndex((c) => c.id === id)
-  return PALETTE[Math.max(i, 0) % PALETTE.length]!
+  return PALETTE[(categories.find((c) => c.id === id)?.color ?? 0) % PALETTE.length]!
 }
 
 /** For a style attribute: the element and its children draw with var(--c). */

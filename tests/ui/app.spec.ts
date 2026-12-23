@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { SAMPLE } from './sample'
+import { SAMPLE } from '../sample'
 import { addHabit, button, importDb, selected, start } from './helpers'
 
-// Export and import are hidden in the UI (SHOW_BACKUP in src/Settings.tsx); their tests come back with them.
-const backupHidden = true
+// Export and import are hidden unless the address ends in ?backup (see src/Settings.tsx).
+const BACKUP = '/?backup'
 
 test('marks survive a reload, and unmarked stays different from missed', async ({ page }) => {
   await start(page)
@@ -42,8 +42,7 @@ test('a new habit is still there after an immediate reload', async ({ page }) =>
 })
 
 test('export then import restores everything, and importing twice is harmless', async ({ page, browser }) => {
-  test.skip(backupHidden, 'backup is hidden in the UI')
-  await start(page)
+  await start(page, SAMPLE, undefined, BACKUP)
   await button(page, 'Run', 'Done').tap()
   // Force the download path; the phone share sheet cannot be automated.
   await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false }))
@@ -53,7 +52,7 @@ test('export then import restores everything, and importing twice is harmless', 
   const text = await readFile(await (await download).path(), 'utf8')
 
   const other = await (await browser.newContext()).newPage()
-  await start(other, JSON.parse(text))
+  await start(other, JSON.parse(text), undefined, BACKUP)
   await importDb(other, text)
   await expect(selected(other, 'Run')).toHaveAccessibleName('Done')
   await other.getByRole('tab', { name: 'Settings' }).tap()
@@ -61,8 +60,7 @@ test('export then import restores everything, and importing twice is harmless', 
 })
 
 test('a broken import is refused and changes nothing', async ({ page }) => {
-  test.skip(backupHidden, 'backup is hidden in the UI')
-  await start(page)
+  await start(page, SAMPLE, undefined, BACKUP)
   await importDb(page, '[{"v":99}]')
   await expect(page.getByRole('alert')).toContainText('nothing was changed')
   await expect(page.getByRole('group')).toHaveCount(3)
@@ -80,8 +78,7 @@ test('opens and saves with no network', async ({ page, context }) => {
 })
 
 test('export through the phone share sheet, then import into an empty app', async ({ page, browser }) => {
-  test.skip(backupHidden, 'backup is hidden in the UI')
-  await start(page)
+  await start(page, SAMPLE, undefined, BACKUP)
   await button(page, 'Run', 'Done').tap()
   // Stand in for the share sheet ("Save to Files"): keep the file it was handed.
   await page.evaluate(() => {
@@ -96,7 +93,7 @@ test('export through the phone share sheet, then import into an empty app', asyn
   const text = await page.evaluate(() => (window as unknown as { shared: Promise<string> }).shared)
 
   const other = await (await browser.newContext()).newPage()
-  await start(other, [])
+  await start(other, [], undefined, BACKUP)
   await importDb(other, text)
   await expect(selected(other, 'Run')).toHaveAccessibleName('Done')
   await other.getByRole('tab', { name: 'Settings' }).tap()

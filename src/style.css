@@ -1,3 +1,6 @@
+/* One stylesheet, by component. Plain elements only get resets; layout comes from classes,
+   so a new screen never picks up another one's look. */
+
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f6f5f1, #1b1c1a);
@@ -5,97 +8,101 @@
   --text: light-dark(#22241f, #ecebe4);
   --muted: light-dark(#66695f, #a5a89d);
   --line: light-dark(#dcdad1, #3c3f39);
+  /* Marks. Status colours (src/colors.ts) are never red, amber or green. */
   --done: light-dark(#23704a, #62c08f);
   --partial: light-dark(#8a5a00, #e0ad4c);
   --missed: light-dark(#b0382b, #f08b7e);
   font: 1rem/1.4 system-ui, sans-serif;
 }
+
+/* ---- Base ---- */
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
 main {
   max-width: 34rem; margin: auto;
-  padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(2rem + env(safe-area-inset-bottom));
+  padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(6rem + env(safe-area-inset-bottom));
 }
-.muted { color: var(--muted); margin: 0; }
 h1 { font-size: 1.5rem; margin: 0; }
 h2 { font-size: 1rem; margin: 2.5rem 0 .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-button, input, .button { font: inherit; color: inherit; }
+ul, ol { list-style: none; padding: 0; margin: 0; }
+button, input, select, textarea, .button { font: inherit; color: inherit; }
 button, .button {
   min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: .6rem;
   background: var(--card); cursor: pointer; touch-action: manipulation;
 }
 :focus-visible, .button:focus-within { outline: 2px solid var(--done); outline-offset: 2px; }
-
-ul { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; gap: .6rem; }
-ul > li {
-  display: grid; grid-template-columns: 1fr repeat(3, 2.75rem); gap: .5rem; align-items: center;
-  padding: .5rem .5rem .5rem 1rem; border-radius: .8rem; background: var(--card); overflow-wrap: anywhere;
-}
-li button { padding: 0; font-size: 1.15rem; color: var(--muted); }
-li button[aria-pressed=true] { color: var(--bg); border-color: transparent; }
-.done[aria-pressed=true] { background: var(--done); }
-.partial[aria-pressed=true] { background: var(--partial); }
-.missed[aria-pressed=true] { background: var(--missed); }
-
-form, .buttons { display: flex; gap: .6rem; }
-form input {
-  flex: 1; min-width: 0; min-height: 2.75rem; padding: .5rem .75rem;
-  background: var(--card); border: 1px solid var(--line); border-radius: .6rem;
-}
-.button { position: relative; display: inline-grid; align-items: center; overflow: hidden; }
-.button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-dl { display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; }
-dt { color: var(--muted); }
-dd { margin: 0; }
-
+.muted { color: var(--muted); margin: 0; }
+.empty { margin: 1.25rem 0; }
 .banner { padding: .75rem 1rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--card); }
 .banner.error { border-color: var(--missed); color: var(--missed); }
+button.back { min-height: 2.5rem; padding: .25rem .75rem .25rem .25rem; border: 0; background: none; color: var(--muted); }
 
-/* Bottom tabs */
-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
-nav[role=tablist] {
-  position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: .5rem;
-  padding: .5rem 1rem calc(.5rem + env(safe-area-inset-bottom));
-  background: var(--card); border-top: 1px solid var(--line);
-}
-nav[role=tablist] button { flex: 1; max-width: 12rem; border: 0; background: none; color: var(--muted); }
-nav[role=tablist] button[aria-selected=true] { color: var(--text); font-weight: 600; background: var(--bg); }
+/* ---- A list of cards ---- */
+.list { display: grid; gap: .6rem; margin: 1.25rem 0; }
+.list > li { border-radius: .8rem; background: var(--card); overflow-wrap: anywhere; }
 
-/* Today */
+/* ---- Tracking: one row per habit, name and mark buttons ---- */
 h2.small { margin: 1.5rem 0 0; padding: 0; border: 0; font-size: .85rem; font-weight: 600; color: var(--muted); }
-h2.small + ul { margin-top: .5rem; }
-li.leaving { animation: leave 320ms ease-in forwards; transform-origin: left center; pointer-events: none; }
+h2.small + .list { margin-top: .5rem; }
+.checkin > li {
+  display: grid; grid-template-columns: 1fr repeat(3, 2.75rem); gap: .5rem; align-items: center;
+  padding: .5rem .5rem .5rem 1rem;
+}
+.checkin button { padding: 0; font-size: 1.15rem; color: var(--muted); }
+.checkin button.name { min-height: 2.75rem; border: 0; background: none; text-align: left; font-size: 1rem; color: var(--text); }
+.checkin button[aria-pressed=true] { color: var(--bg); border-color: transparent; }
+.checkin .done[aria-pressed=true] { background: var(--done); }
+.checkin .partial[aria-pressed=true] { background: var(--partial); }
+.checkin .missed[aria-pressed=true] { background: var(--missed); }
+/* A marked habit colours in with its mark. */
+.checkin > li.done { background: color-mix(in srgb, var(--done) 22%, var(--card)); }
+.checkin > li.partial { background: color-mix(in srgb, var(--partial) 22%, var(--card)); }
+.checkin > li.missed { background: color-mix(in srgb, var(--missed) 22%, var(--card)); }
+/* Just marked: shrinks away, then shows up in the lower list. */
+.checkin > li.leaving { animation: leave 320ms ease-in forwards; transform-origin: left center; pointer-events: none; }
 @keyframes leave {
   0% { transform: scaleX(1); opacity: 1; max-height: 4rem; }
   65% { transform: scaleX(.2); opacity: 0; max-height: 4rem; }
   100% { transform: scaleX(0); opacity: 0; max-height: 0; padding-block: 0; margin-block: -.3rem; }
 }
-@media (prefers-reduced-motion: reduce) { li.leaving { animation-duration: 1ms; } }
+@media (prefers-reduced-motion: reduce) { .checkin > li.leaving { animation-duration: 1ms; } }
 
-/* Explore */
+/* ---- Explore: filter chips, habit rows with status tags, the + button ---- */
 .chips { display: flex; gap: .4rem; overflow-x: auto; margin: 1rem -1rem 0; padding: 0 1rem .2rem; scrollbar-width: none; }
-.chips button { flex: none; min-height: 2.25rem; padding: .3rem .9rem; border-radius: 999px; color: var(--muted); }
+.chips button {
+  flex: none; display: inline-flex; align-items: center; gap: .4rem;
+  min-height: 2.25rem; padding: .3rem .9rem; border-radius: 999px; color: var(--muted);
+}
 .chips button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: transparent; }
-.empty { margin: 1.25rem 0; }
-ul.habits li { display: flex; justify-content: space-between; gap: 1rem; min-height: 3.25rem; }
-
-/* Opening a habit */
-li > button.name { min-height: 2.75rem; padding: 0; border: 0; background: none; text-align: left; font-size: 1rem; color: var(--text); }
-ul.habits li { padding: 0; }
-ul.habits li button.row {
+.chips button[style][aria-pressed=true] { background: var(--c); color: #fff; }
+.chips button[aria-pressed=true] .dot { background: currentColor; }
+.habits button.row {
   display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 3.25rem;
-  padding: .5rem 1rem; border: 0; background: none; text-align: left;
+  padding: .5rem 1rem; border: 0; background: none; text-align: left; color: var(--text);
+}
+.fab {
+  position: fixed; z-index: 1; right: max(1rem, calc(50% - 16rem));
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  width: 3.5rem; height: 3.5rem; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 1.1rem; background: var(--text); color: var(--bg);
+  box-shadow: 0 .3rem 1rem rgb(0 0 0 / .25);
 }
 
-/* Details */
+/* ---- Status colours: an element with style="--c: ..." draws in that colour ---- */
+.dot { display: inline-block; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--c); }
+.tag {
+  flex: none; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: var(--c);
+  background: color-mix(in srgb, var(--c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+}
+
+/* ---- Habit details: calendar, stats, fields ---- */
 .detail h1 { margin-top: .5rem; }
-button.back { min-height: 2.5rem; padding: .25rem .75rem .25rem .25rem; border: 0; background: none; color: var(--muted); }
 .calendar { margin: 1.25rem 0; padding: 1rem; border-radius: .8rem; background: var(--card); }
 .calendar header { display: flex; align-items: center; justify-content: space-between; }
 .calendar header h2 { margin: 0; padding: 0; border: 0; font-size: 1rem; }
 .calendar header button { width: 2.75rem; padding: 0; font-size: 1.3rem; }
 .calendar header button:disabled { opacity: .3; cursor: default; }
-.calendar ol { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+.weekdays, .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; margin-top: .5rem; }
 .weekdays li { text-align: center; font-size: .75rem; color: var(--muted); }
 .days li {
   aspect-ratio: 1; display: grid; place-items: center; border-radius: .5rem; font-size: .85rem;
@@ -105,75 +112,79 @@ button.back { min-height: 2.5rem; padding: .25rem .75rem .25rem .25rem; border: 
 .days .partial { background: var(--partial); color: var(--bg); }
 .days .missed { background: var(--missed); color: var(--bg); }
 .days .unmarked { box-shadow: inset 0 0 0 1px var(--line); }
+.days .status { background: color-mix(in srgb, var(--c) 28%, transparent); }
 .days .before, .days .upcoming { color: var(--muted); opacity: .45; }
 .days .today { outline: 2px solid var(--text); outline-offset: 1px; }
 .legend { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin: .75rem 0 0; font-size: .8rem; color: var(--muted); }
-.legend span::before { content: ''; display: inline-block; width: .7rem; height: .7rem; margin-right: .3rem; border-radius: .2rem; vertical-align: -.05rem; }
+.legend span::before {
+  content: ''; display: inline-block; width: .7rem; height: .7rem; margin-right: .3rem; border-radius: .2rem; vertical-align: -.05rem;
+}
 .legend .done::before { background: var(--done); }
 .legend .partial::before { background: var(--partial); }
 .legend .missed::before { background: var(--missed); }
 .legend .unmarked::before { box-shadow: inset 0 0 0 1px var(--line); }
+.legend .status::before { background: color-mix(in srgb, var(--c) 28%, transparent); }
 
-ul.stats { grid-template-columns: repeat(4, 1fr); gap: .4rem; margin: 0 0 .5rem; }
-ul.stats li { display: grid; justify-items: center; gap: .1rem; padding: .6rem .25rem; grid-template-columns: none; text-align: center; }
-ul.stats strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
-ul.stats span { font-size: .75rem; color: var(--muted); }
-ul.stats .done strong { color: var(--done); }
-ul.stats .partial strong { color: var(--partial); }
-ul.stats .missed strong { color: var(--missed); }
+/* Stat tiles, tinted with their mark colour. */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; margin: 0 0 .5rem; }
+.stats li { display: grid; justify-items: center; gap: .1rem; padding: .6rem .25rem; border-radius: .8rem; background: var(--card); text-align: center; }
+.stats strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.stats span { font-size: .75rem; color: var(--muted); }
+.stats .done { background: color-mix(in srgb, var(--done) 18%, var(--card)); }
+.stats .partial { background: color-mix(in srgb, var(--partial) 18%, var(--card)); }
+.stats .missed { background: color-mix(in srgb, var(--missed) 18%, var(--card)); }
+.stats .done strong { color: var(--done); }
+.stats .partial strong { color: var(--partial); }
+.stats .missed strong { color: var(--missed); }
 
+/* A labelled value; tap to edit (details) or always editable (New habit). */
 .fields { display: grid; gap: .5rem; margin: 1.5rem 0; }
 .field {
-  display: grid; gap: .15rem; width: 100%; padding: .6rem 1rem; border: 1px solid transparent; border-radius: .8rem;
-  background: var(--card); text-align: left; min-height: 3.5rem;
+  display: grid; gap: .15rem; width: 100%; min-height: 3.5rem; padding: .6rem 1rem;
+  border: 1px solid transparent; border-radius: .8rem; background: var(--card); text-align: left;
 }
 .field .label { font-size: .8rem; color: var(--muted); }
 .field .value { white-space: pre-wrap; }
 .field .none { color: var(--muted); font-style: italic; }
 .field.editing { border-color: var(--done); }
 .field input, .field textarea, .field select {
-  width: 100%; padding: .35rem 0; border: 0; background: none; font: inherit; color: inherit; outline: none; resize: vertical;
+  width: 100%; padding: .35rem 0; border: 0; background: none; outline: none; resize: vertical;
 }
+.field input::placeholder { color: var(--muted); font-style: italic; }
+.field[style] select { color: var(--c); font-weight: 600; }
 .field .save { justify-self: end; min-height: 2.25rem; padding: .25rem .9rem; }
 
-/* Icon tabs */
-nav[role=tablist] button { display: grid; place-items: center; min-height: 3rem; }
-nav[role=tablist] svg, .fab svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* ---- New habit ---- */
+.new-habit .fields { margin: 1.25rem 0; }
+.new-habit .primary { width: 100%; border: 0; background: var(--text); color: var(--bg); font-weight: 600; }
+.new-habit .primary:disabled { opacity: .35; cursor: default; }
 
-/* Floating + on Explore, above the tabs */
-.fab {
-  position: fixed; z-index: 1; right: max(1rem, calc(50% - 16rem));
-  bottom: calc(4.75rem + env(safe-area-inset-bottom));
-  width: 3.5rem; height: 3.5rem; padding: 0; display: grid; place-items: center;
-  border: 0; border-radius: 1.1rem; background: var(--text); color: var(--bg);
-  box-shadow: 0 .3rem 1rem rgb(0 0 0 / .25);
+/* ---- Settings ---- */
+.statuses { gap: .4rem; }
+.statuses li { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; }
+form.inline, .buttons { display: flex; gap: .6rem; }
+form.inline input {
+  flex: 1; min-width: 0; min-height: 2.75rem; padding: .5rem .75rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: .6rem;
+}
+.button { position: relative; display: inline-grid; align-items: center; overflow: hidden; }
+.button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+
+/* ---- Bottom tabs (icons) ---- */
+nav[role=tablist] {
+  position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: .5rem;
+  padding: .5rem 1rem calc(.5rem + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--line);
+}
+nav[role=tablist] button {
+  flex: 1; max-width: 12rem; min-height: 3rem; display: grid; place-items: center;
+  border: 0; background: none; color: var(--muted);
+}
+nav[role=tablist] button[aria-selected=true] { color: var(--text); background: var(--bg); }
+nav[role=tablist] svg, .fab svg {
+  width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 .fab svg { width: 1.8rem; height: 1.8rem; stroke-width: 2.5; }
-
-/* Status colours: an element with style="--c: ..." draws in that colour */
-.dot { display: inline-block; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--c); }
-.chips button { display: inline-flex; align-items: center; gap: .4rem; }
-.chips button[aria-pressed=true] .dot { background: currentColor; }
-.chips button[style][aria-pressed=true] { background: var(--c); color: #fff; }
-.tag {
-  flex: none; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: var(--c);
-  background: color-mix(in srgb, var(--c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
-}
-ul.statuses { gap: .4rem; }
-ul.statuses li { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; }
-.field[style] select { color: var(--c); font-weight: 600; }
-.days .status { background: color-mix(in srgb, var(--c) 28%, transparent); color: var(--text); }
-.legend .status::before { background: color-mix(in srgb, var(--c) 28%, transparent); }
-
-/* A marked habit colours in with its mark */
-ul > li.done { background: color-mix(in srgb, var(--done) 22%, var(--card)); }
-ul > li.partial { background: color-mix(in srgb, var(--partial) 22%, var(--card)); }
-ul > li.missed { background: color-mix(in srgb, var(--missed) 22%, var(--card)); }
-
-/* New habit */
-.new-habit .primary { width: 100%; background: var(--text); color: var(--bg); border: 0; font-weight: 600; }
-.new-habit .primary:disabled { opacity: .35; cursor: default; }
-.new-habit .field input::placeholder { color: var(--muted); font-style: italic; }
-form.new-habit { display: block; }
-.new-habit .fields { margin: 1.25rem 0; }
-ul.habits li button.row { color: var(--text); }

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
 import type { JSX } from 'preact'
-import { dayOf, markKey, merge, project, update } from './model'
+import { checkin, dayOf, filterHabits, markKey, merge, project, update } from './model'
 import type { Category, Details, Entry, Habit, HabitState, Status } from './model'
+import * as act from './actions'
 import { colorStyle } from './colors'
 import { Detail } from './Detail'
 import { NewHabit } from './NewHabit'
@@ -23,30 +24,24 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
     day: dayOf(new Date()),
     error: null,
   }))
-  const { categories, habits, marks } = useMemo(() => project(state.entries), [state.entries])
+  const view = useMemo(() => project(state.entries), [state.entries])
+  const { categories, habits, marks } = view
   const applyUpdate = useUpdate()
 
   // Save first, then show. It takes milliseconds, and nothing on screen is ever unsaved.
-  const add = (entries: Entry[]) =>
-    store.append(entries).then(
+  const add = (entries: Entry[] | Entry | null) => {
+    if (!entries) return
+    entries = Array.isArray(entries) ? entries : [entries]
+    return store.append(entries).then(
       () => dispatch({ type: 'entriesAdded', entries }),
       (err) => dispatch({ type: 'failed', error: `Not saved: ${err}` }),
     )
-
-  /** Common fields. The time always moves past the last entry, so the newest tap wins. */
-  const lastTime = useRef(0)
-  const stampOnly = () => {
-    const newest = state.entries.at(-1)
-    lastTime.current = Math.max(Date.now(), lastTime.current + 1, newest ? Date.parse(newest.at) + 1 : 0)
-    return { v: 1 as const, id: crypto.randomUUID(), at: new Date(lastTime.current).toISOString() }
   }
-  const stamp = (habitId: string) => ({ ...stampOnly(), habitId })
 
-  /** Tapping the selected button again clears the mark. */
-  const mark = (habit: Habit, tapped: Status) => {
-    const status = marks.get(markKey(habit.id, state.day)) === tapped ? null : tapped
-    add([{ ...stamp(habit.id), kind: 'mark', day: state.day, status }])
-  }
+  // Everything the user changes goes through ./actions, which builds the entries.
+  const stamp = useRef(act.stamper({ now: Date.now, uuid: () => crypto.randomUUID() })).current
+  const ctx: act.Context = { stamp: () => stamp(state.entries), newId: () => crypto.randomUUID(), day: state.day }
+  const mark = (habit: Habit, tapped: Status) => add(act.mark(marks, habit.id, state.day, tapped, ctx))
 
   // An installed app can stay open overnight, so re-check the date whenever it comes back.
   useEffect(() => {
@@ -63,14 +58,12 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
   const { tab, openId, adding } = nav.screen
   const [filter, setFilter] = useState<Filter>('all') // kept while switching tabs
   const opened = habits.find((h) => h.id === openId)
-  const change = (habitId: string, fields: Details) => add([{ ...stamp(habitId), kind: 'set', ...fields }])
-
+  const change = (habitId: string, fields: Details) => add(act.editHabit(habitId, fields, ctx))
   const addHabit = (name: string, details: Details) => {
-    const habitId = crypto.randomUUID()
-    add([{ ...stamp(habitId), kind: 'habit', name }, { ...stamp(habitId), kind: 'set', ...details }])
+    add(act.newHabit(name, details, ctx))
     nav.back()
   }
-  const addCategory = (name: string) => add([{ ...stampOnly(), kind: 'category', categoryId: crypto.randomUUID(), name }])
+  const addCategory = (name: string) => add(act.newStatus(name, categories, ctx))
 
   let page: JSX.Element
   if (opened) {
@@ -89,7 +82,7 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
     // A new habit starts in the status being shown, or in the Queue when showing all.
     page = <NewHabit categories={categories} state={filter === 'all' ? 'queue' : filter} onSave={addHabit} onBack={nav.back} />
   } else if (tab === 'tracking') {
-    page = <Today habits={habits.filter((h) => h.state === 'tracking')} marks={marks} day={state.day} onMark={mark} onOpen={nav.openDetails} />
+    page = <Today {...checkin(view, state.day)} marks={marks} day={state.day} onMark={mark} onOpen={nav.openDetails} />
   } else if (tab === 'explore') {
     page = <Explore categories={categories} habits={habits} filter={filter} onFilter={setFilter} onOpen={nav.openDetails} onNew={nav.openNew} />
   } else {
@@ -144,7 +137,7 @@ function Explore(p: {
   onOpen(id: string): void
   onNew(): void
 }) {
-  const shown = p.filter === 'all' ? p.habits : p.habits.filter((h) => h.state === p.filter)
+  const shown = filterHabits(p.habits, p.filter)
   const name = (id: string) => p.categories.find((c) => c.id === id)?.name ?? id
   return (
     <>
@@ -164,7 +157,7 @@ function Explore(p: {
           {p.filter === 'all' ? 'No habits yet. Add one with +.' : `No ${name(p.filter).toLowerCase()} habits.`}
         </p>
       ) : (
-        <ul class="habits" aria-label="Habits">
+        <ul class="list habits" aria-label="Habits">
           {shown.map((h) => (
             <li key={h.id} aria-label={h.name}>
               <button type="button" class="row" onClick={() => p.onOpen(h.id)}>
@@ -199,7 +192,9 @@ const TABS: { id: Tab; label: string; icon: JSX.Element }[] = [
 
 /** Today's check-in: unmarked habits on top, marked ones below, both in the same order. */
 function Today(p: {
-  habits: Habit[]
+  tracked: Habit[]
+  toMark: Habit[]
+  marked: Habit[]
   marks: Map<string, Status>
   day: string
   onMark(h: Habit, s: Status): void
@@ -207,10 +202,10 @@ function Today(p: {
 }) {
   // A habit that was just marked shrinks away in the top list before it shows up below.
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set())
-  const isMarked = (h: Habit) => p.marks.has(markKey(h.id, p.day))
-  const top = p.habits.filter((h) => !isMarked(h) || leaving.has(h.id))
-  const bottom = p.habits.filter((h) => isMarked(h) && !leaving.has(h.id))
-  const left = p.habits.filter((h) => !isMarked(h)).length
+  const isMarked = (h: Habit) => p.marked.includes(h)
+  const top = p.tracked.filter((h) => !isMarked(h) || leaving.has(h.id))
+  const bottom = p.marked.filter((h) => !leaving.has(h.id))
+  const left = p.toMark.length
 
   const mark = (h: Habit, s: Status) => {
     if (!isMarked(h)) {
@@ -258,17 +253,17 @@ function Today(p: {
     <>
       <h1>{title}</h1>
       <p class="muted">
-        {p.habits.length === 0
+        {p.tracked.length === 0
           ? 'Nothing is being tracked. Start a habit in Explore.'
           : left === 0
             ? 'Everything is marked'
             : `${left} left to mark`}
       </p>
-      {top.length > 0 && <ul aria-label="To mark">{top.map(row)}</ul>}
+      {top.length > 0 && <ul class="list checkin" aria-label="To mark">{top.map(row)}</ul>}
       {bottom.length > 0 && (
         <>
           <h2 id="marked" class="small">Marked today</h2>
-          <ul aria-labelledby="marked">{bottom.map(row)}</ul>
+          <ul class="list checkin" aria-labelledby="marked">{bottom.map(row)}</ul>
         </>
       )}
     </>

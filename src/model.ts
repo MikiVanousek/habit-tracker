@@ -7,13 +7,14 @@ export type Status = 'done' | 'partial' | 'missed'
  * daily check-in. The built-in ones come first; more are added in Settings, as 'category' entries.
  * The order sets each one's colour.
  */
-export type Category = { id: string; name: string }
+export type Category = { id: string; name: string; color: number } // color: index into the palette
 export const BUILT_IN: readonly Category[] = [
-  { id: 'tracking', name: 'Tracking' },
-  { id: 'queue', name: 'Queue' },
-  { id: 'acquired', name: 'Acquired' },
-  { id: 'dropped', name: 'Dropped' },
+  { id: 'tracking', name: 'Tracking', color: 0 },
+  { id: 'queue', name: 'Queue', color: 1 },
+  { id: 'acquired', name: 'Acquired', color: 2 },
+  { id: 'dropped', name: 'Dropped', color: 3 },
 ]
+export const PALETTE_SIZE = 32
 export type HabitState = string // a Category id
 
 /** What a habit says about itself. Each field is edited on its own; '' clears a text field. */
@@ -32,18 +33,22 @@ type Base = {
   habitId: string
 }
 
-/** The whole database is an append-only list of these. */
+/**
+ * The whole database is an append-only list of these.
+ * `day` is the user's calendar day when it happened, kept as text like marks' days, so a later
+ * time zone never moves it. Entries from before it was recorded work it out from `at`.
+ */
 export type Entry =
-  | (Base & { kind: 'habit'; name: string })
+  | (Base & { kind: 'habit'; name: string; day?: string })
   | (Base & { kind: 'mark'; day: string; status: Status | null }) // null = cleared
-  | (Base & { kind: 'set' } & Details) // only the fields that changed
-  | (Omit<Base, 'habitId'> & { kind: 'category'; categoryId: string; name: string }) // a new status, or a new name
+  | (Base & { kind: 'set'; day?: string } & Details) // only the fields that changed
+  | (Omit<Base, 'habitId'> & { kind: 'category'; categoryId: string; name: string; color?: number }) // a new status, or a new name
 
 export type Habit = Omit<Details, 'name' | 'state'> & {
   id: string
   name: string
   state: HabitState
-  created: string // timestamp of its first entry
+  since: string // the day it was created
   history: { day: string; state: HabitState }[] // the status from each day on, oldest first
 }
 
@@ -66,6 +71,8 @@ export function merge(current: Entry[], incoming: Entry[]): Entry[] {
 }
 
 const STATUSES: readonly unknown[] = [null, 'done', 'partial', 'missed']
+/** The day an entry happened on: recorded, or for older entries worked out in this device's time zone. */
+const dayOfEntry = (e: { day?: string; at: string }) => e.day ?? dayOf(new Date(e.at))
 const TEXT_FIELDS = ['name', 'success', 'partial', 'notes'] as const
 
 /** Records a status from `day` on; a second change on the same day replaces the first. */
@@ -93,17 +100,21 @@ export function project(entries: Entry[]): View {
   const marks = new Map<string, Status>()
   for (const e of entries) {
     if (e.kind === 'category') {
-      categories.set(e.categoryId, { id: e.categoryId, name: e.name }) // a rename keeps its place
+      // A rename keeps its place and colour. Older entries without a colour take their position.
+      const known = categories.get(e.categoryId)
+      const color = known?.color ?? (typeof e.color === 'number' ? e.color : categories.size) % PALETTE_SIZE
+      categories.set(e.categoryId, { id: e.categoryId, name: e.name, color })
     } else if (e.kind === 'habit') {
       const known = habits.get(e.habitId)
+      const day = dayOfEntry(e)
       if (known) known.name = e.name
       // Habits from before states existed were all in the daily check-in.
-      else habits.set(e.habitId, { id: e.habitId, name: e.name, state: 'tracking', created: e.at, history: [{ day: dayOf(new Date(e.at)), state: 'tracking' }] })
+      else habits.set(e.habitId, { id: e.habitId, name: e.name, state: 'tracking', since: day, history: [{ day, state: 'tracking' }] })
     } else if (e.kind === 'set') {
       const h = habits.get(e.habitId)
       if (!h) continue
       for (const f of TEXT_FIELDS) if (typeof e[f] === 'string') h[f] = e[f]
-      if (typeof e.state === 'string' && categories.has(e.state)) setState(h, e.state, dayOf(new Date(e.at)))
+      if (typeof e.state === 'string' && categories.has(e.state)) setState(h, e.state, dayOfEntry(e))
     } else if (e.kind === 'mark' && STATUSES.includes(e.status)) {
       if (e.status === null) marks.delete(markKey(e.habitId, e.day))
       else marks.set(markKey(e.habitId, e.day), e.status)
@@ -133,6 +144,58 @@ export function stats(marks: Map<string, Status>, habit: Habit, from: string, to
     s[mark ?? 'unmarked']++
   }
   return s
+}
+
+/** Today's check-in: the Tracking habits, split into not yet marked and marked, in the same order. */
+export function checkin(view: View, day: string) {
+  const tracked = view.habits.filter((h) => h.state === 'tracking')
+  const isMarked = (h: Habit) => view.marks.has(markKey(h.id, day))
+  return { tracked, toMark: tracked.filter((h) => !isMarked(h)), marked: tracked.filter(isMarked) }
+}
+
+/** The habits in one status, or all of them. */
+export const filterHabits = (habits: Habit[], filter: HabitState | 'all') =>
+  filter === 'all' ? habits : habits.filter((h) => h.state === filter)
+
+export type DayKind = Status | 'unmarked' | 'before' | 'upcoming' | 'status'
+export type CalendarDay = { day: string; n: number; kind: DayKind; state: HabitState }
+
+/**
+ * One month of a habit's calendar ("2026-12"). Each day is its mark; or, without one, unmarked
+ * when the habit was being tracked, or its status (Queue, Acquired, ...) when it wasn't.
+ */
+export function calendarMonth(habit: Habit, marks: Map<string, Status>, month: string, today: string) {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const days: CalendarDay[] = Array.from({ length }, (_, i) => {
+    const day = addDays(`${month}-01`, i)
+    const mark = marks.get(markKey(habit.id, day))
+    const state = stateOn(habit, day)
+    const kind: DayKind =
+      day > today ? 'upcoming' : day < habit.since ? 'before' : (mark ?? (state === 'tracking' ? 'unmarked' : 'status'))
+    return { day, n: i + 1, kind, state }
+  })
+  return {
+    days,
+    offset: (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, // Monday first
+    canGoBack: month > habit.since.slice(0, 7),
+    canGoForward: month < today.slice(0, 7),
+  }
+}
+
+/** The month n months after "2026-12". */
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number) as [number, number]
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)
+}
+
+/**
+ * What an edit of a text field saves: the trimmed text, or null when there is nothing to save
+ * (unchanged, or emptied when the field can't be empty).
+ */
+export function cleanEdit(old: string | undefined, typed: string, required = false): string | null {
+  const v = typed.trim()
+  return v === (old ?? '') || (required && !v) ? null : v
 }
 
 /** The user's local calendar day, as plain text such as "2026-12-23". */
@@ -176,6 +239,7 @@ export function parseBackup(text: string): Entry[] {
       e && e.v === 1 && isText(e.id) && isText(e.at) && isText(e.kind) &&
       (!['habit', 'mark', 'set'].includes(e.kind) || isText(e.habitId)) &&
       (e.kind !== 'category' || (isText(e.categoryId) && isText(e.name))) &&
+      (e.day === undefined || isText(e.day)) &&
       (e.kind !== 'habit' || isText(e.name)) &&
       (e.kind !== 'mark' || (isText(e.day) && (e.status === null || isText(e.status)))) &&
       (e.kind !== 'set' || ['state', ...TEXT_FIELDS].every((f) => e[f] === undefined || isText(e[f])))
