@@ -27,11 +27,11 @@ test('the New habit screen takes every detail, and saving adds the habit', async
   await expect(page.getByRole('group', { name: 'Floss' }).getByRole('button', { name: 'Partial' })).toBeVisible()
 })
 
-test('a new habit starts in the status being shown, or the Queue', async ({ page }) => {
+test('a new habit starts in the status being shown, or Tracking when showing all', async ({ page }) => {
   await start(page)
   await page.getByRole('tab', { name: 'Explore' }).tap()
   await plus(page).tap()
-  await expect(page.getByRole('combobox', { name: 'Status' })).toHaveValue('queue')
+  await expect(page.getByRole('combobox', { name: 'Status' })).toHaveValue('tracking')
   await page.getByRole('button', { name: 'Back' }).tap()
   await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Acquired' }).tap()
   await plus(page).tap()

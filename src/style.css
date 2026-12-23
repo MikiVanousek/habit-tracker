@@ -58,14 +58,26 @@ h2.small + .list { margin-top: .5rem; }
 .checkin > li.done { background: color-mix(in srgb, var(--done) 22%, var(--card)); }
 .checkin > li.partial { background: color-mix(in srgb, var(--partial) 22%, var(--card)); }
 .checkin > li.missed { background: color-mix(in srgb, var(--missed) 22%, var(--card)); }
-/* Just marked: shrinks away, then shows up in the lower list. */
-.checkin > li.leaving { animation: leave 320ms ease-in forwards; transform-origin: left center; pointer-events: none; }
-@keyframes leave {
-  0% { transform: scaleX(1); opacity: 1; max-height: 4rem; }
-  65% { transform: scaleX(.2); opacity: 0; max-height: 4rem; }
-  100% { transform: scaleX(0); opacity: 0; max-height: 0; padding-block: 0; margin-block: -.3rem; }
+/* Moving between the lists: folds flat where it was, unfolds where it lands. Fast on purpose. */
+.checkin > li.leaving, .checkin > li.arriving { overflow: hidden; pointer-events: none; }
+.checkin > li.leaving { animation: fold 55ms ease-in forwards; }
+.checkin > li.arriving { animation: fold 55ms ease-out reverse; }
+@keyframes fold {
+  from { max-height: 4rem; }
+  to { max-height: 0; padding-block: 0; margin-block: -.3rem; opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .checkin > li.leaving { animation-duration: 1ms; } }
+@media (prefers-reduced-motion: reduce) { .checkin > li.leaving, .checkin > li.arriving { animation-duration: 1ms; } }
+
+/* A finished day: the screen takes its colour, with a big faint drawing behind the corner. */
+:root[data-day=marked] { --day: #2f6fd6; }
+:root[data-day=covered] { --day: var(--partial); }
+:root[data-day=perfect] { --day: var(--done); }
+:root[data-day] body { background: color-mix(in srgb, var(--day) 16%, var(--bg)); }
+:root[data-day] .day-line { color: var(--day); font-weight: 600; }
+.day-icon {
+  position: fixed; z-index: -1; right: -3rem; bottom: 2rem; width: 18rem; height: 18rem; pointer-events: none;
+  fill: none; stroke: var(--day); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: .3;
+}
 
 /* ---- Explore: filter chips, habit rows with status tags, the + button ---- */
 .chips { display: flex; gap: .4rem; overflow-x: auto; margin: 1rem -1rem 0; padding: 0 1rem .2rem; scrollbar-width: none; }

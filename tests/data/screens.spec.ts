@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { calendarMonth, checkin, cleanEdit, filterHabits, merge, project, shiftMonth } from '../../src/model'
+import { calendarMonth, checkin, cleanEdit, dayResult, filterHabits, merge, project, shiftMonth } from '../../src/model'
+import type { Entry } from '../../src/model'
 import { SAMPLE } from '../sample'
 
 // What each screen shows, worked out without the screen. Sample "today": Wednesday 23 December 2026.
@@ -56,4 +57,18 @@ test('cleanEdit: trims, skips unchanged, and keeps required fields from emptying
   expect(cleanEdit('A few pages', '')).toBe('') // clearing an optional field is a real change
   expect(cleanEdit(undefined, '   ')).toBeNull()
   expect(cleanEdit('Read', '   ', true)).toBeNull()
+})
+
+test('dayResult: nothing until every tracked habit is marked, then by the worst mark', () => {
+  // Sample today: Read is done, Run and Journal are unmarked.
+  const withMarks = (run: string, journal: string) =>
+    project(merge(SAMPLE, [
+      { v: 1, id: 'r', at: '2026-12-23T05:00:00.000Z', kind: 'mark', habitId: 'run', day: TODAY, status: run },
+      { v: 1, id: 'j', at: '2026-12-23T05:00:01.000Z', kind: 'mark', habitId: 'journal', day: TODAY, status: journal },
+    ] as Entry[]))
+  expect(dayResult(view, TODAY)).toBeNull()
+  expect(dayResult(withMarks('done', 'missed'), TODAY)).toBe('marked')
+  expect(dayResult(withMarks('partial', 'done'), TODAY)).toBe('covered')
+  expect(dayResult(withMarks('done', 'done'), TODAY)).toBe('perfect')
+  expect(dayResult(project([]), TODAY)).toBeNull() // nothing tracked is not a finished day
 })

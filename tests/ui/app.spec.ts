@@ -38,7 +38,7 @@ test('a new habit is still there after an immediate reload', async ({ page }) =>
   await addHabit(page, 'Stretch')
   await expect(page.getByRole('listitem', { name: 'Stretch' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('listitem', { name: 'Stretch' })).toContainText('Queue')
+  await expect(page.getByRole('listitem', { name: 'Stretch' })).toContainText('Tracking')
 })
 
 test('export then import restores everything, and importing twice is harmless', async ({ page, browser }) => {

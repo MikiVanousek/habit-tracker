@@ -38,7 +38,7 @@ test('marking a habit moves it down, in the same order as above', async ({ page 
   await button(page, 'Run', 'Missed').tap()
   await expect(rows(page, 'To mark')).toHaveCount(0)
   await names(page, 'Marked today').toEqual(['Read', 'Run', 'Journal'])
-  await expect(page.getByText('Everything is marked')).toBeVisible()
+  await expect(page.getByText('Done for today')).toBeVisible()
 })
 
 test('clearing a mark moves the habit back up', async ({ page }) => {
@@ -61,4 +61,47 @@ test('a habit colours in with its mark once it is finished', async ({ page }) =>
   await expect(page.getByRole('group', { name: 'Run' })).not.toHaveClass(/\b(done|partial|missed)\b/)
   await button(page, 'Run', 'Missed').tap()
   await expect(page.getByRole('group', { name: 'Run' })).toHaveClass(/\bmissed\b/)
+})
+
+test('a finished day gets its title: done for today, nothing missed, perfect day', async ({ page }) => {
+  await start(page)
+  const line = page.getByRole('status')
+  await expect(line).toHaveText('2 left to mark')
+  await button(page, 'Run', 'Missed').tap()
+  await button(page, 'Journal', 'Done').tap()
+  await expect(line).toHaveText('Done for today')
+  await button(page, 'Run', 'Done').tap()
+  await expect(line).toHaveText('Perfect day')
+  await button(page, 'Read', 'Partial').tap()
+  await expect(line).toHaveText('Nothing missed')
+  await button(page, 'Read', 'Partial').tap() // cleared: not finished any more
+  await expect(line).toHaveText('1 left to mark')
+})
+
+test('a fanfare plays when the day becomes perfect, and not again on reopening', async ({ page }) => {
+  // Count sounds started, instead of listening.
+  await page.addInitScript(() => {
+    const w = window as unknown as { played: number; AudioContext: typeof AudioContext }
+    w.played = 0
+    const Real = w.AudioContext
+    w.AudioContext = class extends Real {
+      createOscillator() {
+        const o = super.createOscillator()
+        const start = o.start.bind(o)
+        o.start = (...a: [number?]) => (w.played++, start(...a))
+        return o
+      }
+    }
+  })
+  const played = () => page.evaluate(() => (window as unknown as { played: number }).played)
+  await start(page)
+  await button(page, 'Run', 'Missed').tap()
+  await button(page, 'Journal', 'Done').tap()
+  expect(await played()).toBe(0) // done for today, but not perfect
+  await button(page, 'Run', 'Done').tap()
+  await expect.poll(played).toBeGreaterThan(0)
+  await page.reload()
+  await expect(page.getByRole('status')).toHaveText('Perfect day')
+  await page.waitForTimeout(300)
+  expect(await played()).toBe(0)
 })

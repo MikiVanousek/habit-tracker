@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
 import type { JSX } from 'preact'
-import { checkin, dayOf, filterHabits, markKey, merge, project, update } from './model'
+import { checkin, dayOf, dayResult, filterHabits, markKey, merge, project, update } from './model'
 import type { Category, Details, Entry, Habit, HabitState, Status } from './model'
 import * as act from './actions'
 import { colorStyle } from './colors'
@@ -11,6 +11,7 @@ import { useScreen } from './nav'
 import type { Tab } from './nav'
 import type { LocalStore } from './store'
 import { useUpdate } from './pwa'
+import { playFanfare, unlockSound } from './sound'
 
 const CHOICES: { status: Status; icon: string; label: string }[] = [
   { status: 'done', icon: '✓', label: 'Done' },
@@ -99,10 +100,10 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
       />
     )
   } else if (adding) {
-    // A new habit starts in the status being shown, or in the Queue when showing all.
-    page = <NewHabit categories={categories} state={filter === 'all' ? 'queue' : filter} onSave={addHabit} onBack={nav.back} />
+    // A new habit starts in the status being shown, or in Tracking when showing all.
+    page = <NewHabit categories={categories} state={filter === 'all' ? 'tracking' : filter} onSave={addHabit} onBack={nav.back} />
   } else if (tab === 'tracking') {
-    page = <Today {...checkin(view, state.day)} marks={marks} day={state.day} onMark={mark} onOpen={nav.openDetails} />
+    page = <Today {...checkin(view, state.day)} result={dayResult(view, state.day)} marks={marks} day={state.day} onMark={mark} onOpen={nav.openDetails} />
   } else if (tab === 'explore') {
     page = <Explore categories={categories} habits={habits} filter={filter} onFilter={setFilter} onOpen={nav.openDetails} onNew={nav.openNew} />
   } else {
@@ -211,7 +212,29 @@ const TABS: { id: Tab; label: string; icon: JSX.Element }[] = [
 ]
 
 /** Today's check-in: unmarked habits on top, marked ones below, both in the same order. */
+type Result = ReturnType<typeof dayResult>
+const RESULT_TITLE = { marked: 'Done for today', covered: 'Nothing missed', perfect: 'Perfect day' } as const
+
+/** Faint drawings behind a finished day: a moon, a sun, a flower. */
+const RESULT_ICON = {
+  marked: <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" />,
+  covered: (
+    <>
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+    </>
+  ),
+  perfect: (
+    <>
+      {[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cx="12" cy="5.6" rx="2.3" ry="3.1" transform={`rotate(${a} 12 9)`} />)}
+      <circle cx="12" cy="9" r="1.9" />
+      <path d="M12 13.2V22M12 18.5c0-2.2 1.8-3.8 4.2-3.8 0 2.2-1.8 3.8-4.2 3.8z" />
+    </>
+  ),
+}
+
 function Today(p: {
+  result: Result
   tracked: Habit[]
   toMark: Habit[]
   marked: Habit[]
@@ -220,34 +243,52 @@ function Today(p: {
   onMark(h: Habit, s: Status): void
   onOpen(id: string): void
 }) {
-  // A habit that was just marked shrinks away in the top list before it shows up below.
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set())
+  // A habit moving between the lists (marked, or its mark cleared) folds away where it was,
+  // then unfolds in the other list. Both are quick; the CSS has the timing.
+  type Phase = 'leaving top' | 'leaving bottom' | 'arriving'
+  const [moving, setMoving] = useState<ReadonlyMap<string, Phase>>(new Map())
   const isMarked = (h: Habit) => p.marked.includes(h)
-  const top = p.tracked.filter((h) => !isMarked(h) || leaving.has(h.id))
-  const bottom = p.marked.filter((h) => !leaving.has(h.id))
+  const inTop = (h: Habit) => {
+    const phase = moving.get(h.id)
+    return phase === 'leaving top' || (phase !== 'leaving bottom' && !isMarked(h))
+  }
+  const top = p.tracked.filter(inTop)
+  const bottom = p.tracked.filter((h) => !inTop(h))
   const left = p.toMark.length
 
+  // Each step also has a timer, in case animationend never comes (it can be skipped).
+  const step = (id: string, from: Phase | 'arriving', to: Phase | null) =>
+    setMoving((m) => {
+      const phase = m.get(id)
+      if (!phase || (from === 'arriving' ? phase !== 'arriving' : phase === 'arriving')) return m
+      const next = new Map(m)
+      if (to) next.set(id, to)
+      else next.delete(id)
+      return next
+    })
+  const unfold = (id: string) => {
+    step(id, 'leaving top', 'arriving')
+    setTimeout(() => step(id, 'arriving', null), 150)
+  }
   const mark = (h: Habit, s: Status) => {
-    if (!isMarked(h)) {
-      setLeaving((l) => new Set(l).add(h.id))
-      setTimeout(() => gone(h.id), 400) // in case animationend never comes (it can be skipped)
+    unlockSound()
+    const clearing = p.marks.get(markKey(h.id, p.day)) === s
+    if (isMarked(h) === clearing && !moving.has(h.id)) {
+      setMoving((m) => new Map(m).set(h.id, isMarked(h) ? 'leaving bottom' : 'leaving top'))
+      setTimeout(() => unfold(h.id), 150)
     }
     p.onMark(h, s)
   }
-  const gone = (id: string) =>
-    setLeaving((l) => {
-      const next = new Set(l)
-      next.delete(id)
-      return next
-    })
+  const animationEnd = (id: string) => (moving.get(id) === 'arriving' ? step(id, 'arriving', null) : unfold(id))
 
   const title = new Date(`${p.day}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
   const row = (h: Habit) => {
     const current = p.marks.get(markKey(h.id, p.day))
     // A marked habit is coloured in with its mark.
-    const cls = [current, leaving.has(h.id) && 'leaving'].filter(Boolean).join(' ')
+    const phase = moving.get(h.id)
+    const cls = [current, phase && (phase === 'arriving' ? 'arriving' : 'leaving')].filter(Boolean).join(' ')
     return (
-      <li key={h.id} role="group" aria-label={h.name} class={cls || undefined} onAnimationEnd={() => gone(h.id)}>
+      <li key={h.id} role="group" aria-label={h.name} class={cls || undefined} onAnimationEnd={() => animationEnd(h.id)}>
         <button type="button" class="name" onClick={() => p.onOpen(h.id)}>{h.name}</button>
         {CHOICES.map((c) =>
           c.status === 'partial' && !h.partial ? (
@@ -269,16 +310,30 @@ function Today(p: {
     )
   }
 
+  // A fanfare when the day becomes perfect by a tap; not when opening on a day that already is.
+  const before = useRef(p.result)
+  useEffect(() => {
+    if (p.result === 'perfect' && before.current !== 'perfect') playFanfare()
+    before.current = p.result
+  }, [p.result])
+
+  // A finished day tints the whole screen, quietly, for as long as Tracking shows that day.
+  useEffect(() => {
+    if (p.result) document.documentElement.dataset.day = p.result
+    return () => void delete document.documentElement.dataset.day
+  }, [p.result])
+
   return (
     <>
       <h1>{title}</h1>
-      <p class="muted">
-        {p.tracked.length === 0
-          ? 'Nothing is being tracked. Start a habit in Explore.'
-          : left === 0
-            ? 'Everything is marked'
+      <p class="muted day-line" role="status">
+        {p.result
+          ? RESULT_TITLE[p.result]
+          : p.tracked.length === 0
+            ? 'Nothing is being tracked. Start a habit in Explore.'
             : `${left} left to mark`}
       </p>
+      {p.result && <svg class="day-icon" viewBox="0 0 24 24" aria-hidden="true">{RESULT_ICON[p.result]}</svg>}
       {top.length > 0 && <ul class="list checkin" aria-label="To mark">{top.map(row)}</ul>}
       {bottom.length > 0 && (
         <>

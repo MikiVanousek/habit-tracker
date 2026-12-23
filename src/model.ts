@@ -177,6 +177,17 @@ export function checkin(view: View, day: string) {
   return { tracked, toMark: tracked.filter((h) => !isMarked(h)), marked: tracked.filter(isMarked) }
 }
 
+/**
+ * How today went, once every Tracking habit is marked: 'perfect' (all done), 'covered' (nothing
+ * missed) or 'marked' (some missed). Null while something is left, or when nothing is tracked.
+ */
+export function dayResult(view: View, day: string): 'marked' | 'covered' | 'perfect' | null {
+  const { tracked, toMark } = checkin(view, day)
+  if (!tracked.length || toMark.length) return null
+  const marks = tracked.map((h) => view.marks.get(markKey(h.id, day)))
+  return marks.includes('missed') ? 'marked' : marks.includes('partial') ? 'covered' : 'perfect'
+}
+
 /** The habits in one status, or all of them. */
 export const filterHabits = (habits: Habit[], filter: HabitState | 'all') =>
   filter === 'all' ? habits : habits.filter((h) => h.state === filter)
