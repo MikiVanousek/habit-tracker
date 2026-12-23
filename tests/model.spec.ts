@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addDays, markKey, merge, parseBackup, project, stats } from '../src/model'
+import { addDays, markKey, merge, parseBackup, project, stateOn, stats } from '../src/model'
 import type { Entry } from '../src/model'
 import { SAMPLE } from './sample'
 
@@ -17,7 +17,7 @@ const fromTheFuture = [
 
 test('entries from a newer version are ignored on screen', () => {
   const view = project(merge([], [habit, done, ...fromTheFuture]))
-  expect(view.habits).toEqual([{ id: 'read', name: 'Read', state: 'tracking', created: habit.at }])
+  expect(view.habits).toEqual([{ id: 'read', name: 'Read', state: 'tracking', created: habit.at, history: [{ day: '2026-12-01', state: 'tracking' }] }])
   expect(view.marks.get(markKey('read', '2026-12-23'))).toBe('done')
   expect(view.marks.has(markKey('read', '2026-12-24'))).toBe(false)
 })
@@ -60,7 +60,8 @@ test('habit details: each field keeps its own latest value', () => {
     set('s3', '2026-12-04T00:00:00.000Z', { success: '20 pages', name: 'Read a book' }),
   ]))
   expect(view.habits).toEqual([
-    { id: 'read', name: 'Read a book', state: 'tracking', success: '20 pages', notes: 'before bed', created: habit.at },
+    { id: 'read', name: 'Read a book', state: 'tracking', success: '20 pages', notes: 'before bed', created: habit.at,
+      history: [{ day: '2026-12-01', state: 'tracking' }, { day: '2026-12-02', state: 'tracking' }] },
   ])
 })
 
@@ -90,8 +91,35 @@ test('a habit remembers when it was created', () => {
 })
 
 test('stats count every day from the first to today, unmarked included', () => {
-  const { marks } = project(merge([], SAMPLE))
+  const { marks, habits } = project(merge([], SAMPLE))
+  const h = (id: string) => habits.find((x) => x.id === id)!
   // Read, from its first day (Monday 26 October) to today (Wednesday 23 December): 59 days.
-  expect(stats(marks, 'read', '2026-10-26', '2026-12-23')).toEqual({ days: 59, done: 47, partial: 5, missed: 4, unmarked: 3 })
-  expect(stats(marks, 'stretch', '2026-12-22', '2026-12-23')).toEqual({ days: 2, done: 0, partial: 0, missed: 0, unmarked: 2 })
+  expect(stats(marks, h('read'), '2026-10-26', '2026-12-23')).toEqual({ days: 59, done: 47, partial: 5, missed: 4, unmarked: 3 })
+})
+
+test('stats only count days the habit was tracked, or marked', () => {
+  const { marks, habits } = project(merge([], SAMPLE))
+  const h = (id: string) => habits.find((x) => x.id === id)!
+  // Still in the Queue: nothing to count.
+  expect(stats(marks, h('stretch'), '2026-12-22', '2026-12-23').days).toBe(0)
+  // No sugar: tracked 16 November to 20 December (35 days), then Acquired, but marked on the 21st and 22nd.
+  expect(stats(marks, h('sugar'), '2026-11-16', '2026-12-23')).toMatchObject({ days: 37, unmarked: 0 })
+})
+
+test('a habit remembers its status on each day', () => {
+  const { habits } = project(merge([], SAMPLE))
+  const sugar = habits.find((x) => x.id === 'sugar')!
+  expect(stateOn(sugar, '2026-12-20')).toBe('tracking')
+  expect(stateOn(sugar, '2026-12-21')).toBe('acquired') // changed that day
+  expect(stateOn(sugar, '2026-12-23')).toBe('acquired')
+})
+
+test('statuses added in Settings come after the built-in ones and can be used', () => {
+  const cat = { v: 1, id: 'c1', at: '2026-12-02T00:00:00.000Z', kind: 'category', categoryId: 'someday', name: 'Someday' } as Entry
+  const use = { ...base, id: 's', at: '2026-12-03T00:00:00.000Z', kind: 'set', state: 'someday' } as Entry
+  const view = project(merge([], [habit, cat, use]))
+  expect(view.categories.map((c) => c.name)).toEqual(['Tracking', 'Queue', 'Acquired', 'Dropped', 'Someday'])
+  expect(view.habits[0]?.state).toBe('someday')
+  expect(parseBackup(JSON.stringify([cat]))).toHaveLength(1) // needs no habitId
+  expect(() => parseBackup(JSON.stringify([{ ...cat, name: 3 }]))).toThrow()
 })

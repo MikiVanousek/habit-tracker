@@ -78,8 +78,6 @@ li.leaving { animation: leave 320ms ease-in forwards; transform-origin: left cen
 .chips button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: transparent; }
 .empty { margin: 1.25rem 0; }
 ul.habits li { display: flex; justify-content: space-between; gap: 1rem; min-height: 3.25rem; }
-.state { font-size: .8rem; color: var(--muted); }
-.state.tracking { color: var(--done); }
 
 /* Opening a habit */
 li > button.name { min-height: 2.75rem; padding: 0; border: 0; background: none; text-align: left; font-size: 1rem; color: var(--text); }
@@ -137,3 +135,45 @@ ul.stats .missed strong { color: var(--missed); }
   width: 100%; padding: .35rem 0; border: 0; background: none; font: inherit; color: inherit; outline: none; resize: vertical;
 }
 .field .save { justify-self: end; min-height: 2.25rem; padding: .25rem .9rem; }
+
+/* Icon tabs */
+nav[role=tablist] button { display: grid; place-items: center; min-height: 3rem; }
+nav[role=tablist] svg, .fab svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Floating + on Explore, above the tabs */
+.fab {
+  position: fixed; z-index: 1; right: max(1rem, calc(50% - 16rem));
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  width: 3.5rem; height: 3.5rem; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 1.1rem; background: var(--text); color: var(--bg);
+  box-shadow: 0 .3rem 1rem rgb(0 0 0 / .25);
+}
+.fab svg { width: 1.8rem; height: 1.8rem; stroke-width: 2.5; }
+
+/* Status colours: an element with style="--c: ..." draws in that colour */
+.dot { display: inline-block; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--c); }
+.chips button { display: inline-flex; align-items: center; gap: .4rem; }
+.chips button[aria-pressed=true] .dot { background: currentColor; }
+.chips button[style][aria-pressed=true] { background: var(--c); color: #fff; }
+.tag {
+  flex: none; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: var(--c);
+  background: color-mix(in srgb, var(--c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+}
+ul.statuses { gap: .4rem; }
+ul.statuses li { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; }
+.field[style] select { color: var(--c); font-weight: 600; }
+.days .status { background: color-mix(in srgb, var(--c) 28%, transparent); color: var(--text); }
+.legend .status::before { background: color-mix(in srgb, var(--c) 28%, transparent); }
+
+/* A marked habit colours in with its mark */
+ul > li.done { background: color-mix(in srgb, var(--done) 22%, var(--card)); }
+ul > li.partial { background: color-mix(in srgb, var(--partial) 22%, var(--card)); }
+ul > li.missed { background: color-mix(in srgb, var(--missed) 22%, var(--card)); }
+
+/* New habit */
+.new-habit .primary { width: 100%; background: var(--text); color: var(--bg); border: 0; font-weight: 600; }
+.new-habit .primary:disabled { opacity: .35; cursor: default; }
+.new-habit .field input::placeholder { color: var(--muted); font-style: italic; }
+form.new-habit { display: block; }
+.new-habit .fields { margin: 1.25rem 0; }
+ul.habits li button.row { color: var(--text); }

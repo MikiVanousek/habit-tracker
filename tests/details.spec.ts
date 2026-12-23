@@ -50,7 +50,7 @@ test('days before a habit existed are not counted as unmarked', async ({ page })
   await page.getByRole('tab', { name: 'Explore' }).tap()
   await page.getByRole('listitem', { name: 'Stretch' }).getByRole('button').tap()
   await expect(day(page, '21 December: before this habit')).toBeVisible()
-  await expect(day(page, '22 December: not marked')).toBeVisible()
+  await expect(day(page, '22 December: Queue')).toBeVisible() // in the Queue: not counted as unmarked
 })
 
 test('stats cover every day since the habit started', async ({ page }) => {
@@ -115,8 +115,8 @@ test('adding partial criteria adds the partial button; clearing them removes it'
 
 test('changing the state moves the habit between tabs', async ({ page }) => {
   await details(page, 'Read')
-  await expect(page.getByRole('combobox', { name: 'State' })).toHaveValue('tracking')
-  await page.getByRole('combobox', { name: 'State' }).selectOption({ label: 'Acquired' })
+  await expect(page.getByRole('combobox', { name: 'Status' })).toHaveValue('tracking')
+  await page.getByRole('combobox', { name: 'Status' }).selectOption({ label: 'Acquired' })
   await page.getByRole('button', { name: 'Back' }).tap()
   await expect(page.getByRole('group', { name: 'Read' })).toHaveCount(0)
   await page.getByRole('tab', { name: 'Explore' }).tap()
@@ -127,4 +127,13 @@ test('switching tabs closes the details', async ({ page }) => {
   await details(page, 'Read')
   await page.getByRole('tab', { name: 'Explore' }).tap()
   await expect(page.getByRole('heading', { name: 'Explore' })).toBeVisible()
+})
+
+test('days when a habit was not tracked show its status instead', async ({ page }) => {
+  await start(page)
+  await page.getByRole('tab', { name: 'Explore' }).tap()
+  await page.getByRole('listitem', { name: 'No sugar' }).getByRole('button').tap()
+  await expect(day(page, '20 December: done')).toBeVisible() // still tracked
+  await expect(day(page, '22 December: done')).toBeVisible() // marked, so the mark shows
+  await expect(day(page, '23 December: Acquired')).toHaveClass(/status/)
 })

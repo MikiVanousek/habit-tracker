@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { SAMPLE } from './sample'
-import { button, importDb, selected, start } from './helpers'
+import { addHabit, button, importDb, selected, start } from './helpers'
 
-// Export and import are hidden in the UI (SHOW_BACKUP in src/App.tsx); their tests come back with them.
+// Export and import are hidden in the UI (SHOW_BACKUP in src/Settings.tsx); their tests come back with them.
 const backupHidden = true
 
 test('marks survive a reload, and unmarked stays different from missed', async ({ page }) => {
@@ -35,12 +35,9 @@ test('an app left open overnight moves to the new day', async ({ page }) => {
 
 test('a new habit is still there after an immediate reload', async ({ page }) => {
   await start(page, [])
-  await page.getByRole('tab', { name: 'Explore' }).tap()
-  await page.getByLabel('New habit').fill('Stretch')
-  await page.getByRole('button', { name: 'Add' }).tap()
+  await addHabit(page, 'Stretch')
   await expect(page.getByRole('listitem', { name: 'Stretch' })).toBeVisible()
   await page.reload()
-  await page.getByRole('tab', { name: 'Explore' }).tap()
   await expect(page.getByRole('listitem', { name: 'Stretch' })).toContainText('Queue')
 })
 
@@ -51,7 +48,7 @@ test('export then import restores everything, and importing twice is harmless', 
   // Force the download path; the phone share sheet cannot be automated.
   await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false }))
   const download = page.waitForEvent('download')
-  await page.getByRole('tab', { name: 'Explore' }).tap()
+  await page.getByRole('tab', { name: 'Settings' }).tap()
   await page.getByRole('button', { name: 'Export' }).tap()
   const text = await readFile(await (await download).path(), 'utf8')
 
@@ -59,7 +56,7 @@ test('export then import restores everything, and importing twice is harmless', 
   await start(other, JSON.parse(text))
   await importDb(other, text)
   await expect(selected(other, 'Run')).toHaveAccessibleName('Done')
-  await other.getByRole('tab', { name: 'Explore' }).tap()
+  await other.getByRole('tab', { name: 'Settings' }).tap()
   await expect(other.locator('dt:text("Entries stored") + dd')).toHaveText(String(SAMPLE.length + 1))
 })
 
@@ -94,7 +91,7 @@ test('export through the phone share sheet, then import into an empty app', asyn
       Object.defineProperty(navigator, 'share', { value: async (d: ShareData) => resolve(await d.files![0]!.text()) })
     })
   })
-  await page.getByRole('tab', { name: 'Explore' }).tap()
+  await page.getByRole('tab', { name: 'Settings' }).tap()
   await page.getByRole('button', { name: 'Export' }).tap()
   const text = await page.evaluate(() => (window as unknown as { shared: Promise<string> }).shared)
 
@@ -102,6 +99,6 @@ test('export through the phone share sheet, then import into an empty app', asyn
   await start(other, [])
   await importDb(other, text)
   await expect(selected(other, 'Run')).toHaveAccessibleName('Done')
-  await other.getByRole('tab', { name: 'Explore' }).tap()
+  await other.getByRole('tab', { name: 'Settings' }).tap()
   await expect(other.locator('dt:text("Entries stored") + dd')).toHaveText(String(SAMPLE.length + 1))
 })

@@ -2,9 +2,19 @@
 
 export type Status = 'done' | 'partial' | 'missed'
 
-/** Habit states, in the order the app shows them. Adding one here is enough. */
-export const STATES = ['tracking', 'queue', 'acquired', 'dropped'] as const
-export type HabitState = (typeof STATES)[number]
+/**
+ * A habit's status (its category), such as Tracking or Queue. Only Tracking habits are in the
+ * daily check-in. The built-in ones come first; more are added in Settings, as 'category' entries.
+ * The order sets each one's colour.
+ */
+export type Category = { id: string; name: string }
+export const BUILT_IN: readonly Category[] = [
+  { id: 'tracking', name: 'Tracking' },
+  { id: 'queue', name: 'Queue' },
+  { id: 'acquired', name: 'Acquired' },
+  { id: 'dropped', name: 'Dropped' },
+]
+export type HabitState = string // a Category id
 
 /** What a habit says about itself. Each field is edited on its own; '' clears a text field. */
 export type Details = {
@@ -27,15 +37,18 @@ export type Entry =
   | (Base & { kind: 'habit'; name: string })
   | (Base & { kind: 'mark'; day: string; status: Status | null }) // null = cleared
   | (Base & { kind: 'set' } & Details) // only the fields that changed
+  | (Omit<Base, 'habitId'> & { kind: 'category'; categoryId: string; name: string }) // a new status, or a new name
 
 export type Habit = Omit<Details, 'name' | 'state'> & {
   id: string
   name: string
   state: HabitState
   created: string // timestamp of its first entry
+  history: { day: string; state: HabitState }[] // the status from each day on, oldest first
 }
 
 export type View = {
+  categories: Category[]
   habits: Habit[]
   marks: Map<string, Status> // key: markKey(habitId, day). No key = not tracked, which is not "missed".
 }
@@ -55,10 +68,19 @@ export function merge(current: Entry[], incoming: Entry[]): Entry[] {
 const STATUSES: readonly unknown[] = [null, 'done', 'partial', 'missed']
 const TEXT_FIELDS = ['name', 'success', 'partial', 'notes'] as const
 
-/** Applies the fields of a 'set' entry this version understands, leaving the others as they were. */
-function apply(habit: Habit, e: Details) {
-  for (const f of TEXT_FIELDS) if (typeof e[f] === 'string') habit[f] = e[f]
-  if ((STATES as readonly unknown[]).includes(e.state)) habit.state = e.state!
+/** Records a status from `day` on; a second change on the same day replaces the first. */
+function setState(habit: Habit, state: HabitState, day: string) {
+  habit.state = state
+  const last = habit.history.at(-1)
+  if (last?.day === day) last.state = state
+  else habit.history.push({ day, state })
+}
+
+/** The status a habit had on a day: the last change made on or before it. */
+export function stateOn(habit: Habit, day: string): HabitState {
+  let state = habit.history[0]?.state ?? habit.state
+  for (const h of habit.history) if (h.day <= day) state = h.state
+  return state
 }
 
 /**
@@ -66,22 +88,28 @@ function apply(habit: Habit, e: Details) {
  * Entries written by a newer version (unknown kind or status) are skipped here but kept in the history.
  */
 export function project(entries: Entry[]): View {
+  const categories = new Map(BUILT_IN.map((c) => [c.id, { ...c }]))
   const habits = new Map<string, Habit>()
   const marks = new Map<string, Status>()
   for (const e of entries) {
-    if (e.kind === 'habit') {
-      // Habits from before states existed were all in the daily check-in.
+    if (e.kind === 'category') {
+      categories.set(e.categoryId, { id: e.categoryId, name: e.name }) // a rename keeps its place
+    } else if (e.kind === 'habit') {
       const known = habits.get(e.habitId)
-      habits.set(e.habitId, { ...known, id: e.habitId, name: e.name, state: known?.state ?? 'tracking', created: known?.created ?? e.at })
+      if (known) known.name = e.name
+      // Habits from before states existed were all in the daily check-in.
+      else habits.set(e.habitId, { id: e.habitId, name: e.name, state: 'tracking', created: e.at, history: [{ day: dayOf(new Date(e.at)), state: 'tracking' }] })
     } else if (e.kind === 'set') {
       const h = habits.get(e.habitId)
-      if (h) apply(h, e)
+      if (!h) continue
+      for (const f of TEXT_FIELDS) if (typeof e[f] === 'string') h[f] = e[f]
+      if (typeof e.state === 'string' && categories.has(e.state)) setState(h, e.state, dayOf(new Date(e.at)))
     } else if (e.kind === 'mark' && STATUSES.includes(e.status)) {
       if (e.status === null) marks.delete(markKey(e.habitId, e.day))
       else marks.set(markKey(e.habitId, e.day), e.status)
     }
   }
-  return { habits: [...habits.values()], marks }
+  return { categories: [...categories.values()], habits: [...habits.values()], marks }
 }
 
 /** Moves a calendar day by n days. Works on the text alone, so time zones and clock changes don't matter. */
@@ -92,12 +120,17 @@ export function addDays(day: string, n: number): string {
 
 export type Stats = { days: number; done: number; partial: number; missed: number; unmarked: number }
 
-/** Counts each day from `from` to `to`, both included. A day without a mark is unmarked, not missed. */
-export function stats(marks: Map<string, Status>, habitId: string, from: string, to: string): Stats {
+/**
+ * Counts the days from `from` to `to`, both included, on which the habit was tracked or marked.
+ * A tracked day without a mark is unmarked, not missed. Days in another status don't count.
+ */
+export function stats(marks: Map<string, Status>, habit: Habit, from: string, to: string): Stats {
   const s: Stats = { days: 0, done: 0, partial: 0, missed: 0, unmarked: 0 }
   for (let day = from; day <= to; day = addDays(day, 1)) {
+    const mark = marks.get(markKey(habit.id, day))
+    if (!mark && stateOn(habit, day) !== 'tracking') continue
     s.days++
-    s[marks.get(markKey(habitId, day)) ?? 'unmarked']++
+    s[mark ?? 'unmarked']++
   }
   return s
 }
@@ -132,7 +165,7 @@ const isText = (x: unknown): x is string => typeof x === 'string'
 
 /**
  * Checks an import file. Throws instead of letting broken data into the history.
- * Entries from a newer version are accepted and kept: every entry needs the common fields,
+ * Entries from a newer version are accepted and kept: every entry needs v, id, at and kind,
  * and the kinds this version knows must have theirs. Unknown kinds and statuses pass through.
  */
 export function parseBackup(text: string): Entry[] {
@@ -140,7 +173,9 @@ export function parseBackup(text: string): Entry[] {
   if (!Array.isArray(data)) throw new Error('not a habit tracker backup')
   for (const e of data) {
     const ok =
-      e && e.v === 1 && isText(e.id) && isText(e.at) && isText(e.habitId) && isText(e.kind) &&
+      e && e.v === 1 && isText(e.id) && isText(e.at) && isText(e.kind) &&
+      (!['habit', 'mark', 'set'].includes(e.kind) || isText(e.habitId)) &&
+      (e.kind !== 'category' || (isText(e.categoryId) && isText(e.name))) &&
       (e.kind !== 'habit' || isText(e.name)) &&
       (e.kind !== 'mark' || (isText(e.day) && (e.status === null || isText(e.status)))) &&
       (e.kind !== 'set' || ['state', ...TEXT_FIELDS].every((f) => e[f] === undefined || isText(e[f])))

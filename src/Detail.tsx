@@ -1,16 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { STATES, addDays, dayOf, markKey, stats } from './model'
-import type { Details, Habit, HabitState, Status } from './model'
-
-/** How each state is named on screen. A new state in STATES needs a line here too. */
-export const STATE_LABEL: Record<HabitState, string> = {
-  tracking: 'Tracking',
-  queue: 'Queue',
-  acquired: 'Acquired',
-  dropped: 'Dropped',
-}
+import { addDays, dayOf, markKey, stateOn, stats } from './model'
+import type { Category, Details, Habit, Status } from './model'
+import { colorStyle } from './colors'
 
 type Props = {
+  categories: Category[]
   habit: Habit
   marks: Map<string, Status>
   today: string
@@ -19,9 +13,9 @@ type Props = {
 }
 
 /** One habit: its calendar, stats, and every detail, each changed by tapping it. */
-export function Detail({ habit, marks, today, onBack, onChange }: Props) {
+export function Detail({ categories, habit, marks, today, onBack, onChange }: Props) {
   const since = dayOf(new Date(habit.created))
-  const s = stats(marks, habit.id, since, today)
+  const s = stats(marks, habit, since, today)
   const percent = s.days ? Math.round((s.done / s.days) * 100) : 0
 
   return (
@@ -29,7 +23,7 @@ export function Detail({ habit, marks, today, onBack, onChange }: Props) {
       <button type="button" class="back" onClick={onBack}>‹ Back</button>
       <h1>{habit.name}</h1>
 
-      <Calendar habitId={habit.id} marks={marks} since={since} today={today} />
+      <Calendar categories={categories} habit={habit} marks={marks} since={since} today={today} />
 
       <ul class="stats" aria-label="Stats">
         <Stat label="Done" n={s.done} status="done" />
@@ -40,10 +34,10 @@ export function Detail({ habit, marks, today, onBack, onChange }: Props) {
       <p class="muted">Done on {percent}% of {s.days} {s.days === 1 ? 'day' : 'days'}</p>
 
       <div class="fields">
-        <label class="field">
-          <span class="label">State</span>
-          <select value={habit.state} onChange={(e) => onChange({ state: e.currentTarget.value as HabitState })}>
-            {STATES.map((st) => <option key={st} value={st}>{STATE_LABEL[st]}</option>)}
+        <label class="field" style={colorStyle(categories, habit.state)}>
+          <span class="label">Status</span>
+          <select aria-label="Status" value={habit.state} onChange={(e) => onChange({ state: e.currentTarget.value })}>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
         <Field label="Name" value={habit.name} required onSave={(name) => onChange({ name })} />
@@ -143,17 +137,21 @@ function Field(p: { label: string; value?: string; multiline?: boolean; required
   )
 }
 
-const LABEL: Record<Status | 'unmarked' | 'before' | 'upcoming', string> = {
+const LABEL: Record<Status | 'unmarked' | 'before' | 'upcoming' | 'status', string> = {
   done: 'done',
   partial: 'partial',
   missed: 'missed',
   unmarked: 'not marked',
   before: 'before this habit',
   upcoming: 'upcoming',
+  status: '', // the status's own name
 }
 
-/** A month at a time, Monday first. Each day is coloured by its mark. */
-function Calendar(p: { habitId: string; marks: Map<string, Status>; since: string; today: string }) {
+/**
+ * A month at a time, Monday first. Each day is coloured by its mark; a day when the habit
+ * wasn't being tracked (in the Queue, Acquired, ...) and has no mark shows that status instead.
+ */
+function Calendar(p: { categories: Category[]; habit: Habit; marks: Map<string, Status>; since: string; today: string }) {
   const [month, setMonth] = useState(p.today.slice(0, 7)) // "2026-12"
   const [y, m] = month.split('-').map(Number) as [number, number]
   const first = `${month}-01`
@@ -164,9 +162,12 @@ function Calendar(p: { habitId: string; marks: Map<string, Status>; since: strin
 
   const days = Array.from({ length }, (_, i) => {
     const day = addDays(first, i)
+    const mark = p.marks.get(markKey(p.habit.id, day))
+    const state = stateOn(p.habit, day)
     const kind: keyof typeof LABEL =
-      day > p.today ? 'upcoming' : day < p.since ? 'before' : (p.marks.get(markKey(p.habitId, day)) ?? 'unmarked')
-    return { day, n: i + 1, kind }
+      day > p.today ? 'upcoming' : day < p.since ? 'before' : (mark ?? (state === 'tracking' ? 'unmarked' : 'status'))
+    const name = p.categories.find((c) => c.id === state)?.name ?? state
+    return { day, n: i + 1, kind, state, label: kind === 'status' ? name : LABEL[kind] }
   })
 
   return (
@@ -183,9 +184,9 @@ function Calendar(p: { habitId: string; marks: Map<string, Status>; since: strin
         {days.map((d) => (
           <li
             key={d.day}
-            aria-label={`${d.n} ${monthName}: ${LABEL[d.kind]}`}
+            aria-label={`${d.n} ${monthName}: ${d.label}`}
             class={`${d.kind}${d.day === p.today ? ' today' : ''}`}
-            style={d.n === 1 ? { gridColumnStart: offset + 1 } : undefined}
+            style={`${d.kind === 'status' ? colorStyle(p.categories, d.state) + ';' : ''}${d.n === 1 ? `grid-column-start: ${offset + 1}` : ''}`}
           >
             {d.n}
           </li>
@@ -194,6 +195,11 @@ function Calendar(p: { habitId: string; marks: Map<string, Status>; since: strin
       <p class="legend" aria-hidden="true">
         <span class="done">Done</span> <span class="partial">Partial</span> <span class="missed">Missed</span>{' '}
         <span class="unmarked">Not marked</span>
+        {[...new Set(days.filter((d) => d.kind === 'status').map((d) => d.state))].map((st) => (
+          <span key={st} class="status" style={colorStyle(p.categories, st)}>
+            {p.categories.find((c) => c.id === st)?.name ?? st}
+          </span>
+        ))}
       </p>
     </section>
   )

@@ -77,3 +77,13 @@ test('a reload keeps the open details, and Back still works after it', async ({ 
   await page.goBack()
   await tracking(page)
 })
+
+test('Back from Settings goes to Tracking', async ({ page }) => {
+  await start(page)
+  await page.getByRole('tab', { name: 'Explore' }).tap()
+  await page.getByRole('listitem', { name: 'Run' }).getByRole('button').tap()
+  await page.getByRole('tab', { name: 'Settings' }).tap()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await page.goBack()
+  await tracking(page)
+})

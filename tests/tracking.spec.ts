@@ -12,7 +12,10 @@ const names = (page: Page, list: string) =>
 test('the app opens on the Tracking tab, at the bottom of the screen', async ({ page }) => {
   await start(page)
   const tabs = page.getByRole('tablist')
-  await expect(tabs.getByRole('tab')).toHaveText(['Tracking', 'Explore'])
+  // Three tabs, shown as icons, each still named for screen readers and tests.
+  await expect(tabs.getByRole('tab')).toHaveCount(3)
+  for (const name of ['Tracking', 'Explore', 'Settings']) await expect(tabs.getByRole('tab', { name })).toBeVisible()
+  await expect(tabs.locator('svg')).toHaveCount(3)
   await expect(tabs.getByRole('tab', { name: 'Tracking' })).toHaveAttribute('aria-selected', 'true')
   const box = (await tabs.boundingBox())!
   expect(box.y + box.height).toBeCloseTo(page.viewportSize()!.height, 0)
@@ -50,4 +53,12 @@ test('the partial button only shows when the habit says what partial means', asy
   await expect(button(page, 'Run', 'Partial')).toHaveCount(0) // no partial criteria
   await expect(button(page, 'Run', 'Done')).toBeVisible()
   await expect(button(page, 'Run', 'Missed')).toBeVisible()
+})
+
+test('a habit colours in with its mark once it is finished', async ({ page }) => {
+  await start(page)
+  await expect(page.getByRole('group', { name: 'Read' })).toHaveClass(/\bdone\b/)
+  await expect(page.getByRole('group', { name: 'Run' })).not.toHaveClass(/\b(done|partial|missed)\b/)
+  await button(page, 'Run', 'Missed').tap()
+  await expect(page.getByRole('group', { name: 'Run' })).toHaveClass(/\bmissed\b/)
 })

@@ -3,20 +3,23 @@ import { useEffect, useState } from 'preact/hooks'
 /**
  * Which screen is showing, kept in the browser history so the phone's back gesture moves
  * through the app. The history only ever looks like:
- *   Tracking  →  Explore or a habit's details  →  (from Explore) a habit's details
+ *   Tracking  →  another tab, or a habit's details  →  (from Explore) details or New habit
  * so Back from anywhere reaches Tracking within two steps, and Back on Tracking leaves the app.
  */
-export type Tab = 'tracking' | 'explore'
-export type Screen = { tab: Tab; openId: string | null; depth: number }
+export type Tab = 'tracking' | 'explore' | 'settings'
+export type Screen = { tab: Tab; openId: string | null; adding: boolean; depth: number }
 
-const ROOT: Screen = { tab: 'tracking', openId: null, depth: 0 }
+const TABS: readonly unknown[] = ['tracking', 'explore', 'settings']
+const ROOT: Screen = { tab: 'tracking', openId: null, adding: false, depth: 0 }
 
 function current(): Screen {
   const s = history.state as Partial<Screen> | null
-  return s && (s.tab === 'tracking' || s.tab === 'explore') && typeof s.depth === 'number'
-    ? { tab: s.tab, openId: s.openId ?? null, depth: s.depth }
+  return s && TABS.includes(s.tab) && typeof s.depth === 'number'
+    ? { tab: s.tab!, openId: s.openId ?? null, adding: !!s.adding, depth: s.depth }
     : ROOT
 }
+
+let pending: Screen | null = null // a screen to show once a history.back() has landed
 
 export function useScreen() {
   // After a reload the history still holds the screen, so it is picked up again.
@@ -28,6 +31,10 @@ export function useScreen() {
 
   useEffect(() => {
     const onPop = () => {
+      if (pending) {
+        history.replaceState(pending, '')
+        pending = null
+      }
       setScreen(current())
       scrollTo(0, 0)
     }
@@ -41,20 +48,26 @@ export function useScreen() {
     setScreen(s)
     scrollTo(0, 0)
   }
+  const deeper = (s: Partial<Screen>) => go({ ...screen, openId: null, adding: false, ...s, depth: screen.depth + 1 })
 
   return {
     screen,
-    openDetails: (id: string) => go({ tab: screen.tab, openId: id, depth: screen.depth + 1 }),
+    openDetails: (id: string) => deeper({ openId: id }),
+    openNew: () => deeper({ adding: true }),
     /** The app's Back button does exactly what the back gesture does. */
     back: () => history.back(),
     showTab(tab: Tab) {
       const { depth } = screen
+      const top: Screen = { ...ROOT, tab, depth: 1 }
       if (tab === 'tracking') {
         if (depth > 0) history.go(-depth) // back to the start, so tabs never pile up
-      } else if (screen.tab === 'explore') {
-        if (depth > 1) history.back() // from Explore's details back to Explore
+      } else if (screen.tab === tab) {
+        if (depth > 1) history.back() // from a tab's inner screen back to the tab
+      } else if (depth <= 1) {
+        go(top, depth === 1) // replace the other tab (or Tracking's details) rather than stack on it
       } else {
-        go({ tab: 'explore', openId: null, depth: 1 }, depth > 0) // from Tracking's details: replace them
+        pending = top // two deep in another tab: step back one, then swap that tab for this one
+        history.back()
       }
     },
   }

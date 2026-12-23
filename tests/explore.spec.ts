@@ -48,25 +48,11 @@ test('the chosen filter is kept when switching tabs', async ({ page }) => {
   await listed(page).toEqual(['Stretch'])
 })
 
-test('a new habit goes into the Queue, or into the state being shown', async ({ page }) => {
-  await explore(page)
-  await page.getByLabel('New habit').fill('Floss')
-  await page.getByRole('button', { name: 'Add' }).tap()
-  await expect(page.getByRole('listitem', { name: 'Floss' })).toContainText('Queue')
-
-  await chip(page, 'Tracking').tap()
-  await page.getByLabel('New habit').fill('Walk')
-  await page.getByRole('button', { name: 'Add' }).tap()
-  await listed(page).toEqual(['Read', 'Run', 'Journal', 'Walk'])
-  await page.getByRole('tab', { name: 'Tracking' }).tap()
-  await expect(page.getByRole('group', { name: 'Walk' })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Floss' })).toHaveCount(0)
-})
 
 test('an empty filter says so', async ({ page }) => {
   await start(page, [])
   await page.getByRole('tab', { name: 'Explore' }).tap()
-  await expect(page.getByText('No habits yet. Add one below.')).toBeVisible()
+  await expect(page.getByText('No habits yet. Add one with +.')).toBeVisible()
   await chip(page, 'Dropped').tap()
   await expect(page.getByText('No dropped habits.')).toBeVisible()
 })

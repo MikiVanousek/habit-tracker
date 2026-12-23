@@ -25,9 +25,9 @@ function seed({ db, name, table }: { db: Entry[]; name: string; table: string })
     req.onerror = () => reject(req.error)
   })
 }
-/** Imports a backup through the Explore tab, then returns to Tracking. */
+/** Imports a backup through the Settings tab, then returns to Tracking. */
 export async function importDb(page: Page, text: string) {
-  await page.getByRole('tab', { name: 'Explore' }).tap()
+  await page.getByRole('tab', { name: 'Settings' }).tap()
   await page.locator('input[type=file]').setInputFiles({ name: 'db.json', mimeType: 'application/json', buffer: Buffer.from(text) })
   await page.getByRole('tab', { name: 'Tracking' }).tap()
 }
@@ -36,3 +36,15 @@ export const button = (page: Page, habit: string, label: string) =>
   page.getByRole('group', { name: habit }).getByRole('button', { name: label })
 export const selected = (page: Page, habit: string) =>
   page.getByRole('group', { name: habit }).locator('button[aria-pressed=true]')
+
+/** Adds a habit through Explore's + button and the New habit screen. */
+export async function addHabit(page: Page, name: string, fields: { status?: string; done?: string; partial?: string; notes?: string } = {}) {
+  await page.getByRole('tab', { name: 'Explore' }).tap()
+  await page.getByRole('button', { name: 'New habit' }).tap()
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  if (fields.status) await page.getByRole('combobox', { name: 'Status' }).selectOption({ label: fields.status })
+  if (fields.done) await page.getByRole('textbox', { name: 'Done means' }).fill(fields.done)
+  if (fields.partial) await page.getByRole('textbox', { name: 'Partial means' }).fill(fields.partial)
+  if (fields.notes) await page.getByRole('textbox', { name: 'Notes' }).fill(fields.notes)
+  await page.getByRole('button', { name: 'Save' }).tap()
+}
