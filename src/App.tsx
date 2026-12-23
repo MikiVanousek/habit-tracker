@@ -43,6 +43,22 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
   const ctx: act.Context = { stamp: () => stamp(state.entries), newId: () => crypto.randomUUID(), day: state.day }
   const mark = (habit: Habit, tapped: Status) => add(act.mark(marks, habit.id, state.day, tapped, ctx))
 
+  // Entries saved elsewhere (another tab, later sync) are read back in. merge() makes repeats harmless.
+  useEffect(() => {
+    const reload = () =>
+      store.load().then(
+        (entries) => dispatch({ type: 'entriesAdded', entries }),
+        (err) => dispatch({ type: 'failed', error: `Could not read saved data: ${err}` }),
+      )
+    const onVisible = () => document.visibilityState === 'visible' && reload()
+    document.addEventListener('visibilitychange', onVisible)
+    const stop = store.onChange(reload)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [store])
+
   // An installed app can stay open overnight, so re-check the date whenever it comes back.
   useEffect(() => {
     const check = () => dispatch({ type: 'dayChanged', day: dayOf(new Date()) })

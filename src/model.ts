@@ -60,8 +60,12 @@ export type View = {
 
 export const markKey = (habitId: string, day: string) => `${habitId}|${day}`
 
-const byTime = (a: Entry, b: Entry) =>
-  a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+/** By the real instant (an imported time may carry any offset), then by id, the same on every device. */
+const instant = (e: Entry) => Date.parse(e.at) || 0 // an unreadable time sorts first, the same everywhere
+const byTime = (a: Entry, b: Entry) => {
+  const t = instant(a) - instant(b)
+  return t ? t : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
 
 /** Union by id. Running it twice changes nothing, which is what makes sync and import safe. */
 export function merge(current: Entry[], incoming: Entry[]): Entry[] {
@@ -96,14 +100,22 @@ export function stateOn(habit: Habit, day: string): HabitState {
  */
 export function project(entries: Entry[]): View {
   const categories = new Map(BUILT_IN.map((c) => [c.id, { ...c }]))
+  const sameAs = new Map<string, string>() // a status id → the earlier status with the same name
   const habits = new Map<string, Habit>()
   const marks = new Map<string, Status>()
   for (const e of entries) {
     if (e.kind === 'category') {
+      // Two devices can add the same name offline: the later one becomes the earlier one.
+      const id = sameAs.get(e.categoryId) ?? e.categoryId
+      const twin = [...categories.values()].find((c) => c.id !== id && c.name.toLowerCase() === e.name.toLowerCase())
+      if (twin && !categories.has(id)) {
+        sameAs.set(e.categoryId, twin.id)
+        continue
+      }
       // A rename keeps its place and colour. Older entries without a colour take their position.
-      const known = categories.get(e.categoryId)
+      const known = categories.get(id)
       const color = known?.color ?? (typeof e.color === 'number' ? e.color : categories.size) % PALETTE_SIZE
-      categories.set(e.categoryId, { id: e.categoryId, name: e.name, color })
+      categories.set(id, { id, name: e.name, color })
     } else if (e.kind === 'habit') {
       const known = habits.get(e.habitId)
       const day = dayOfEntry(e)
@@ -114,11 +126,19 @@ export function project(entries: Entry[]): View {
       const h = habits.get(e.habitId)
       if (!h) continue
       for (const f of TEXT_FIELDS) if (typeof e[f] === 'string') h[f] = e[f]
-      if (typeof e.state === 'string' && categories.has(e.state)) setState(h, e.state, dayOfEntry(e))
+      const state = typeof e.state === 'string' ? (sameAs.get(e.state) ?? e.state) : undefined
+      if (state && categories.has(state)) setState(h, state, dayOfEntry(e))
     } else if (e.kind === 'mark' && STATUSES.includes(e.status)) {
       if (e.status === null) marks.delete(markKey(e.habitId, e.day))
       else marks.set(markKey(e.habitId, e.day), e.status)
     }
+  }
+  // A mark can be on a day before the habit was created where it was created (made after
+  // flying west, say). It still counts: the habit's history starts at its earliest mark.
+  for (const key of marks.keys()) {
+    const [habitId, day] = key.split('|') as [string, string]
+    const h = habits.get(habitId)
+    if (h && day < h.since) h.since = day
   }
   return { categories: [...categories.values()], habits: [...habits.values()], marks }
 }
@@ -148,7 +168,7 @@ export function stats(marks: Map<string, Status>, habit: Habit, from: string, to
 
 /** Today's check-in: the Tracking habits, split into not yet marked and marked, in the same order. */
 export function checkin(view: View, day: string) {
-  const tracked = view.habits.filter((h) => h.state === 'tracking')
+  const tracked = view.habits.filter((h) => stateOn(h, day) === 'tracking') // as of that day, like the calendar
   const isMarked = (h: Habit) => view.marks.has(markKey(h.id, day))
   return { tracked, toMark: tracked.filter((h) => !isMarked(h)), marked: tracked.filter(isMarked) }
 }
@@ -236,7 +256,7 @@ export function parseBackup(text: string): Entry[] {
   if (!Array.isArray(data)) throw new Error('not a habit tracker backup')
   for (const e of data) {
     const ok =
-      e && e.v === 1 && isText(e.id) && isText(e.at) && isText(e.kind) &&
+      e && e.v === 1 && isText(e.id) && isText(e.at) && !Number.isNaN(Date.parse(e.at)) && isText(e.kind) &&
       (!['habit', 'mark', 'set'].includes(e.kind) || isText(e.habitId)) &&
       (e.kind !== 'category' || (isText(e.categoryId) && isText(e.name))) &&
       (e.day === undefined || isText(e.day)) &&

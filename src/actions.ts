@@ -14,7 +14,7 @@ export function stamper(clock: Clock) {
   let last = 0
   return (entries: readonly Entry[]): Stamp => {
     const newest = entries.at(-1)
-    last = Math.max(clock.now(), last + 1, newest ? Date.parse(newest.at) + 1 : 0)
+    last = Math.max(clock.now(), last + 1, newest ? (Date.parse(newest.at) || 0) + 1 : 0) // an unreadable time counts as none
     return { v: 1, id: clock.uuid(), at: new Date(last).toISOString() }
   }
 }
