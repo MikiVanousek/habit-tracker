@@ -101,7 +101,7 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
     )
   } else if (adding) {
     // A new habit starts in the status being shown, or in Tracking when showing all.
-    page = <NewHabit categories={categories} state={filter === 'all' ? 'tracking' : filter} onSave={addHabit} onBack={nav.back} />
+    page = <NewHabit categories={categories} today={state.day} state={filter === 'all' ? 'tracking' : filter} onSave={addHabit} onBack={nav.back} />
   } else if (tab === 'tracking') {
     page = <Today {...checkin(view, state.day)} result={dayResult(view, state.day)} marks={marks} day={state.day} onMark={mark} onOpen={nav.openDetails} />
   } else if (tab === 'explore') {
@@ -236,6 +236,7 @@ const RESULT_ICON = {
 function Today(p: {
   result: Result
   tracked: Habit[]
+  resting: Habit[]
   toMark: Habit[]
   marked: Habit[]
   marks: Map<string, Status>
@@ -328,7 +329,7 @@ function Today(p: {
         {p.result
           ? RESULT_TITLE[p.result]
           : p.tracked.length === 0
-            ? 'Nothing is being tracked. Start a habit in Explore.'
+            ? p.resting.length ? 'Nothing due today' : 'Nothing is being tracked. Start a habit in Explore.'
             : `${left} left to mark`}
       </p>
       {p.result && <svg class="day-icon" viewBox="0 0 24 24" aria-hidden="true">{RESULT_ICON[p.result]}</svg>}

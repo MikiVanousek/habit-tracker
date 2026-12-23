@@ -24,7 +24,17 @@ export type Details = {
   success?: string // what counts as done
   partial?: string // what counts as partial; none means no partial button
   notes?: string
+  schedule?: Schedule // which days it's due; changes apply from the day they're made
 }
+
+/**
+ * Which days a habit is due, as text so old versions and backups carry it untouched:
+ * 'daily', 'weekdays', 'days:1,3,5' (1 = Monday ... 7 = Sunday), or 'every:3' (counted from the
+ * day it was set). Anything else is from a newer version and is ignored.
+ */
+export type Schedule = string
+const SCHEDULE = /^(daily|weekdays|days:[1-7](,[1-7])*|every:[1-9]\d{0,2})$/
+export const isSchedule = (x: unknown): x is Schedule => typeof x === 'string' && SCHEDULE.test(x)
 
 type Base = {
   v: 1
@@ -45,10 +55,12 @@ export type Entry =
   | (Base & { kind: 'delete' }) // the habit is hidden for good; its entries stay
   | (Omit<Base, 'habitId'> & { kind: 'category'; categoryId: string; name: string; color?: number }) // a new status, or a new name
 
-export type Habit = Omit<Details, 'name' | 'state'> & {
+export type Habit = Omit<Details, 'name' | 'state' | 'schedule'> & {
   id: string
   name: string
   state: HabitState
+  schedule: Schedule
+  schedules: { day: string; schedule: Schedule }[] // each change from its day on, oldest first; none = daily
   since: string // the day it was created
   history: { day: string; state: HabitState }[] // the status from each day on, oldest first
 }
@@ -88,6 +100,76 @@ function setState(habit: Habit, state: HabitState, day: string) {
   else habit.history.push({ day, state })
 }
 
+/** Records a schedule from `day` on; a second change on the same day replaces the first. */
+function setSchedule(habit: Habit, schedule: Schedule, day: string) {
+  habit.schedule = schedule
+  const last = habit.schedules.at(-1)
+  if (last?.day === day) last.schedule = schedule
+  else habit.schedules.push({ day, schedule })
+}
+
+/** Monday 1 ... Sunday 7, from the day's text alone. */
+function weekday(day: string): number {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number]
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7
+}
+
+/** Whole days from one calendar day to another. */
+export function daysBetween(from: string, to: string): number {
+  const utc = (day: string) => {
+    const [y, m, d] = day.split('-').map(Number) as [number, number, number]
+    return Date.UTC(y, m - 1, d)
+  }
+  return Math.round((utc(to) - utc(from)) / 86_400_000)
+}
+
+/** Whether the habit is due on a day, by the schedule it had then. Its status doesn't matter here. */
+export function isDue(habit: Habit, day: string): boolean {
+  let current = { day: habit.since, schedule: 'daily' }
+  for (const s of habit.schedules) if (s.day <= day) current = s
+  const [kind, arg = ''] = current.schedule.split(':')
+  if (kind === 'weekdays') return weekday(day) <= 5
+  if (kind === 'days') return arg.split(',').map(Number).includes(weekday(day))
+  if (kind === 'every') return daysBetween(current.day, day) % Number(arg) === 0
+  return true
+}
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** A schedule in words: "Every day", "Weekdays", "Mon, Wed, Fri", "Every 3 days". */
+export function describeSchedule(schedule: Schedule): string {
+  const [kind, arg = ''] = schedule.split(':')
+  if (kind === 'weekdays') return 'Weekdays'
+  if (kind === 'days') return arg.split(',').map((n) => DAY_NAMES[Number(n) - 1]).join(', ')
+  if (kind === 'every') return `Every ${arg} days`
+  return 'Every day'
+}
+
+export type ScheduleKind = 'daily' | 'weekdays' | 'days' | 'every'
+export const scheduleKind = (s: Schedule): ScheduleKind => {
+  const kind = s.split(':')[0]
+  return kind === 'weekdays' || kind === 'days' || kind === 'every' ? kind : 'daily'
+}
+
+/** Picking another kind: chosen days start with today's weekday, every-N with 2; the current one stays. */
+export function switchSchedule(current: Schedule, kind: ScheduleKind, today: string): Schedule {
+  if (scheduleKind(current) === kind) return current
+  if (kind === 'days') return `days:${weekday(today)}`
+  if (kind === 'every') return 'every:2'
+  return kind
+}
+
+/** Turns one weekday (1 = Monday) on or off. The last day left can't be turned off. */
+export function toggleDay(schedule: Schedule, n: number): Schedule {
+  const days = new Set(schedule.split(':')[1]?.split(',').map(Number) ?? [])
+  if (days.has(n)) days.delete(n)
+  else days.add(n)
+  return days.size ? `days:${[...days].sort().join(',')}` : schedule
+}
+
+/** Every n days, for a whole n from 1 (every day) to 365; null otherwise. */
+export const everyN = (n: number): Schedule | null =>
+  Number.isInteger(n) && n >= 1 && n <= 365 ? (n === 1 ? 'daily' : `every:${n}`) : null
+
 /** The status a habit had on a day: the last change made on or before it. */
 export function stateOn(habit: Habit, day: string): HabitState {
   let state = habit.history[0]?.state ?? habit.state
@@ -123,13 +205,17 @@ export function project(entries: Entry[]): View {
       const day = dayOfEntry(e)
       if (known) known.name = e.name
       // Habits from before states existed were all in the daily check-in.
-      else habits.set(e.habitId, { id: e.habitId, name: e.name, state: 'tracking', since: day, history: [{ day, state: 'tracking' }] })
+      else
+        habits.set(e.habitId, {
+          id: e.habitId, name: e.name, state: 'tracking', schedule: 'daily', schedules: [], since: day, history: [{ day, state: 'tracking' }],
+        })
     } else if (e.kind === 'set') {
       const h = habits.get(e.habitId)
       if (!h) continue
       for (const f of TEXT_FIELDS) if (typeof e[f] === 'string') h[f] = e[f]
       const state = typeof e.state === 'string' ? (sameAs.get(e.state) ?? e.state) : undefined
       if (state && categories.has(state)) setState(h, state, dayOfEntry(e))
+      if (isSchedule(e.schedule)) setSchedule(h, e.schedule, dayOfEntry(e))
     } else if (e.kind === 'delete') {
       deleted.add(e.habitId) // final, whatever arrives later from a device that hadn't heard yet
     } else if (e.kind === 'mark' && STATUSES.includes(e.status)) {
@@ -163,18 +249,27 @@ export function stats(marks: Map<string, Status>, habit: Habit, from: string, to
   const s: Stats = { days: 0, done: 0, partial: 0, missed: 0, unmarked: 0 }
   for (let day = from; day <= to; day = addDays(day, 1)) {
     const mark = marks.get(markKey(habit.id, day))
-    if (!mark && stateOn(habit, day) !== 'tracking') continue
+    if (!mark && (stateOn(habit, day) !== 'tracking' || !isDue(habit, day))) continue
     s.days++
     s[mark ?? 'unmarked']++
   }
   return s
 }
 
-/** Today's check-in: the Tracking habits, split into not yet marked and marked, in the same order. */
+/**
+ * Today's check-in: the Tracking habits due that day, split into not yet marked and marked, in
+ * the same order. Tracking habits with a day off are resting.
+ */
 export function checkin(view: View, day: string) {
-  const tracked = view.habits.filter((h) => stateOn(h, day) === 'tracking') // as of that day, like the calendar
+  const tracking = view.habits.filter((h) => stateOn(h, day) === 'tracking') // as of that day, like the calendar
+  const tracked = tracking.filter((h) => isDue(h, day))
   const isMarked = (h: Habit) => view.marks.has(markKey(h.id, day))
-  return { tracked, toMark: tracked.filter((h) => !isMarked(h)), marked: tracked.filter(isMarked) }
+  return {
+    tracked,
+    resting: tracking.filter((h) => !isDue(h, day)),
+    toMark: tracked.filter((h) => !isMarked(h)),
+    marked: tracked.filter(isMarked),
+  }
 }
 
 /**
@@ -192,7 +287,7 @@ export function dayResult(view: View, day: string): 'marked' | 'covered' | 'perf
 export const filterHabits = (habits: Habit[], filter: HabitState | 'all') =>
   filter === 'all' ? habits : habits.filter((h) => h.state === filter)
 
-export type DayKind = Status | 'unmarked' | 'before' | 'upcoming' | 'status'
+export type DayKind = Status | 'unmarked' | 'rest' | 'before' | 'upcoming' | 'status'
 export type CalendarDay = { day: string; n: number; kind: DayKind; state: HabitState }
 
 /**
@@ -207,7 +302,9 @@ export function calendarMonth(habit: Habit, marks: Map<string, Status>, month: s
     const mark = marks.get(markKey(habit.id, day))
     const state = stateOn(habit, day)
     const kind: DayKind =
-      day > today ? 'upcoming' : day < habit.since ? 'before' : (mark ?? (state === 'tracking' ? 'unmarked' : 'status'))
+      day > today ? 'upcoming'
+      : day < habit.since ? 'before'
+      : (mark ?? (state !== 'tracking' ? 'status' : isDue(habit, day) ? 'unmarked' : 'rest'))
     return { day, n: i + 1, kind, state }
   })
   return {
@@ -277,7 +374,7 @@ export function parseBackup(text: string): Entry[] {
       (e.day === undefined || isText(e.day)) &&
       (e.kind !== 'habit' || isText(e.name)) &&
       (e.kind !== 'mark' || (isText(e.day) && (e.status === null || isText(e.status)))) &&
-      (e.kind !== 'set' || ['state', ...TEXT_FIELDS].every((f) => e[f] === undefined || isText(e[f])))
+      (e.kind !== 'set' || ['state', 'schedule', ...TEXT_FIELDS].every((f) => e[f] === undefined || isText(e[f])))
     if (!ok) throw new Error('contains a broken entry')
   }
   return data

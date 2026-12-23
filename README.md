@@ -29,6 +29,7 @@
 - 🌗 **Partial counts** · Say what "partial" means for a habit, or leave it out and that habit gets no partial button.
 - 🗂️ **Statuses** · Tracking, Queue, Acquired, Dropped, plus any you add. Each gets its own colour, never one that looks like a mark.
 - 📅 **Calendar & stats** · A month calendar per habit, colour-coded by mark and status, with totals and a success rate.
+- 🗓️ **Schedules** · Every day, weekdays, certain days or every few days. A rest day stays out of today's list and never counts against you.
 - ✏️ **Tap to edit** · Name, what done and partial mean, notes and status. Tap a field, type, tap away. Made one by mistake? Delete it.
 - 📱 **A real phone app** · Install it to the home screen. It works offline, and the back gesture moves through the app.
 - 🌍 **Time-zone proof** · A day is the day you saw, wherever you are. Fly across the date line and nothing moves.
@@ -41,8 +42,9 @@
 - [x] Calendar, stats and editable details
 - [x] Installable and offline, with the back gesture working
 - [x] Time-zone-safe days, ready for several devices
+- [x] Schedules: every day, weekdays, certain days, or every few days; rest days don't count
+- [ ] **Flexible goals,** such as 3 times a week on any days
 - [ ] **Streaks.** Partial neither breaks nor extends one.
-- [ ] **Schedules.** Some days only, such as Mon, Wed and Fri, so rest days don't count as missed.
 - [ ] **Cloud sync, optional.** A small Apps Script in your own Google Sheet, so your data stays yours. Google sign-in is the alternative.
 - [ ] **Reminders.** A notification at the time you choose, sent by a scheduled job.
 - [ ] **Backup.** Export and import are built and tested, and hidden until they give clear feedback (add `?backup` to the address).

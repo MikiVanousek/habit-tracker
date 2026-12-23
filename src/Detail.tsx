@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { calendarMonth, cleanEdit, shiftMonth, stats } from './model'
 import type { Category, DayKind, Details, Habit, Status } from './model'
 import { colorStyle } from './colors'
+import { Repeats } from './Repeats'
 
 type Props = {
   categories: Category[]
@@ -41,6 +42,7 @@ export function Detail({ categories, habit, marks, today, onBack, onChange, onDe
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
+        <Repeats value={habit.schedule} today={today} onChange={(schedule) => onChange({ schedule })} />
         <Field label="Name" value={habit.name} required onSave={(name) => onChange({ name })} />
         <Field label="Done means" value={habit.success} onSave={(success) => onChange({ success })} />
         <Field label="Partial means" value={habit.partial} onSave={(partial) => onChange({ partial })} />
@@ -176,6 +178,7 @@ const LABEL: Record<DayKind, string> = {
   partial: 'partial',
   missed: 'missed',
   unmarked: 'not marked',
+  rest: 'rest day',
   before: 'before this habit',
   upcoming: 'upcoming',
   status: '', // the status's own name
@@ -218,6 +221,7 @@ function Calendar(p: { categories: Category[]; habit: Habit; marks: Map<string, 
       <p class="legend" aria-hidden="true">
         <span class="done">Done</span> <span class="partial">Partial</span> <span class="missed">Missed</span>{' '}
         <span class="unmarked">Not marked</span>
+        {days.some((d) => d.kind === 'rest') && <> <span class="rest">Rest day</span></>}
         {[...new Set(days.filter((d) => d.kind === 'status').map((d) => d.state))].map((st) => (
           <span key={st} class="status" style={colorStyle(p.categories, st)}>
             {p.categories.find((c) => c.id === st)?.name ?? st}

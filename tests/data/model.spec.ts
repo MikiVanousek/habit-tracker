@@ -17,7 +17,7 @@ const fromTheFuture = [
 
 test('entries from a newer version are ignored on screen', () => {
   const view = project(merge([], [habit, done, ...fromTheFuture]))
-  expect(view.habits).toEqual([{ id: 'read', name: 'Read', state: 'tracking', since: '2026-12-01', history: [{ day: '2026-12-01', state: 'tracking' }] }])
+  expect(view.habits).toEqual([{ id: 'read', name: 'Read', state: 'tracking', schedule: 'daily', schedules: [], since: '2026-12-01', history: [{ day: '2026-12-01', state: 'tracking' }] }])
   expect(view.marks.get(markKey('read', '2026-12-23'))).toBe('done')
   expect(view.marks.has(markKey('read', '2026-12-24'))).toBe(false)
 })
@@ -60,7 +60,7 @@ test('habit details: each field keeps its own latest value', () => {
     set('s3', '2026-12-04T00:00:00.000Z', { success: '20 pages', name: 'Read a book' }),
   ]))
   expect(view.habits).toEqual([
-    { id: 'read', name: 'Read a book', state: 'tracking', success: '20 pages', notes: 'before bed', since: '2026-12-01',
+    { id: 'read', name: 'Read a book', state: 'tracking', success: '20 pages', notes: 'before bed', schedule: 'daily', schedules: [], since: '2026-12-01',
       history: [{ day: '2026-12-01', state: 'tracking' }, { day: '2026-12-02', state: 'tracking' }] },
   ])
 })

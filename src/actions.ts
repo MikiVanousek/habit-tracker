@@ -43,9 +43,10 @@ export function newHabit(name: string, details: Details, ctx: Context): Entry[] 
   ]
 }
 
-/** Changes some of a habit's details. A status change records the day it happened. */
+/** Changes some of a habit's details. A status or schedule change records the day it happened. */
 export function editHabit(habitId: string, fields: Details, ctx: Context): Entry {
-  return { ...ctx.stamp(), habitId, kind: 'set', ...fields, ...(fields.state ? { day: ctx.day } : {}) }
+  const dated = fields.state !== undefined || fields.schedule !== undefined
+  return { ...ctx.stamp(), habitId, kind: 'set', ...fields, ...(dated ? { day: ctx.day } : {}) }
 }
 
 /** Deletes a habit: it disappears from every screen. Its history stays, as everything does. */

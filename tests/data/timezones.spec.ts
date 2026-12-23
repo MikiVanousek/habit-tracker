@@ -121,7 +121,7 @@ test('the sample with recorded days: stats, calendars and check-in agree in ever
   }
   const all = eachZone(read)
   for (const zone of ZONES) expect(all[zone], zone).toEqual(all['Asia/Tokyo'])
-  expect(all.UTC!.checkin).toEqual({ tracked: ['read', 'run', 'journal'], toMark: ['run', 'journal'], marked: ['read'] })
+  expect(all.UTC!.checkin).toEqual({ tracked: ['read', 'run', 'journal'], resting: [], toMark: ['run', 'journal'], marked: ['read'] })
 })
 
 test('a habit created through actions keeps its recorded day even when the instant is another UTC date', () => {

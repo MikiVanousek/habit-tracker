@@ -1,9 +1,11 @@
 import { useState } from 'preact/hooks'
 import type { Category, Details, HabitState } from './model'
+import { Repeats } from './Repeats'
 
 type Props = {
   categories: Category[]
   state: HabitState // the status it starts in
+  today: string
   onSave(name: string, details: Details): void
   onBack(): void
 }
@@ -15,10 +17,11 @@ export function NewHabit(p: Props) {
   const [success, setSuccess] = useState('')
   const [partial, setPartial] = useState('')
   const [notes, setNotes] = useState('')
+  const [schedule, setSchedule] = useState('daily')
 
   const save = (e: Event) => {
     e.preventDefault()
-    if (name.trim()) p.onSave(name, { state, success, partial, notes }) // cleaned up in newHabit()
+    if (name.trim()) p.onSave(name, { state, schedule, success, partial, notes }) // cleaned up in newHabit()
   }
 
   return (
@@ -36,6 +39,7 @@ export function NewHabit(p: Props) {
             {p.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
+        <Repeats value={schedule} today={p.today} onChange={setSchedule} />
         <label class="field">
           <span class="label">Done means</span>
           <input aria-label="Done means" value={success} onInput={(e) => setSuccess(e.currentTarget.value)} placeholder="What counts as done" />
