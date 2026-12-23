@@ -10,7 +10,13 @@ A small personal PWA: Preact + TypeScript + Vite, hosted on GitHub Pages. Curren
 - Format changes are additive. New fields must be optional, because old entries stay forever.
 - Ids are random UUIDs. Days are local calendar text (`2026-12-23`), separate from timestamps.
 - Unmarked is not the same as missed.
+- An entry this version doesn't understand (new kind or status) is skipped on screen but kept, so it still syncs and backs up.
 - Never rename the IndexedDB database or change the site's address without exporting first: data belongs to the address.
+
+## Testing
+- Test first: before building a feature, write a failing test from the user's description, then make it pass. The user doesn't read test code: don't stop to show it; ask in plain words only when the description is unclear.
+- UI tests find elements by role and label, the way a person would. They check behaviour, not looks; visual changes are reviewed in the browser.
+- Pure logic in `model.ts` (streaks, schedules) gets direct tests without a page.
 
 ## Structure
 - `src/model.ts`: pure logic (`update`, `project`, `merge`). No storage, DOM or clock.

@@ -27,7 +27,7 @@ button, .button {
 :focus-visible, .button:focus-within { outline: 2px solid var(--done); outline-offset: 2px; }
 
 ul { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; gap: .6rem; }
-li {
+ul > li {
   display: grid; grid-template-columns: 1fr repeat(3, 2.75rem); gap: .5rem; align-items: center;
   padding: .5rem .5rem .5rem 1rem; border-radius: .8rem; background: var(--card); overflow-wrap: anywhere;
 }
@@ -50,3 +50,90 @@ dd { margin: 0; }
 
 .banner { padding: .75rem 1rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--card); }
 .banner.error { border-color: var(--missed); color: var(--missed); }
+
+/* Bottom tabs */
+main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+nav[role=tablist] {
+  position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: .5rem;
+  padding: .5rem 1rem calc(.5rem + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--line);
+}
+nav[role=tablist] button { flex: 1; max-width: 12rem; border: 0; background: none; color: var(--muted); }
+nav[role=tablist] button[aria-selected=true] { color: var(--text); font-weight: 600; background: var(--bg); }
+
+/* Today */
+h2.small { margin: 1.5rem 0 0; padding: 0; border: 0; font-size: .85rem; font-weight: 600; color: var(--muted); }
+h2.small + ul { margin-top: .5rem; }
+li.leaving { animation: leave 320ms ease-in forwards; transform-origin: left center; pointer-events: none; }
+@keyframes leave {
+  0% { transform: scaleX(1); opacity: 1; max-height: 4rem; }
+  65% { transform: scaleX(.2); opacity: 0; max-height: 4rem; }
+  100% { transform: scaleX(0); opacity: 0; max-height: 0; padding-block: 0; margin-block: -.3rem; }
+}
+@media (prefers-reduced-motion: reduce) { li.leaving { animation-duration: 1ms; } }
+
+/* Explore */
+.chips { display: flex; gap: .4rem; overflow-x: auto; margin: 1rem -1rem 0; padding: 0 1rem .2rem; scrollbar-width: none; }
+.chips button { flex: none; min-height: 2.25rem; padding: .3rem .9rem; border-radius: 999px; color: var(--muted); }
+.chips button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: transparent; }
+.empty { margin: 1.25rem 0; }
+ul.habits li { display: flex; justify-content: space-between; gap: 1rem; min-height: 3.25rem; }
+.state { font-size: .8rem; color: var(--muted); }
+.state.tracking { color: var(--done); }
+
+/* Opening a habit */
+li > button.name { min-height: 2.75rem; padding: 0; border: 0; background: none; text-align: left; font-size: 1rem; color: var(--text); }
+ul.habits li { padding: 0; }
+ul.habits li button.row {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 3.25rem;
+  padding: .5rem 1rem; border: 0; background: none; text-align: left;
+}
+
+/* Details */
+.detail h1 { margin-top: .5rem; }
+button.back { min-height: 2.5rem; padding: .25rem .75rem .25rem .25rem; border: 0; background: none; color: var(--muted); }
+.calendar { margin: 1.25rem 0; padding: 1rem; border-radius: .8rem; background: var(--card); }
+.calendar header { display: flex; align-items: center; justify-content: space-between; }
+.calendar header h2 { margin: 0; padding: 0; border: 0; font-size: 1rem; }
+.calendar header button { width: 2.75rem; padding: 0; font-size: 1.3rem; }
+.calendar header button:disabled { opacity: .3; cursor: default; }
+.calendar ol { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+.weekdays li { text-align: center; font-size: .75rem; color: var(--muted); }
+.days li {
+  aspect-ratio: 1; display: grid; place-items: center; border-radius: .5rem; font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+.days .done { background: var(--done); color: var(--bg); }
+.days .partial { background: var(--partial); color: var(--bg); }
+.days .missed { background: var(--missed); color: var(--bg); }
+.days .unmarked { box-shadow: inset 0 0 0 1px var(--line); }
+.days .before, .days .upcoming { color: var(--muted); opacity: .45; }
+.days .today { outline: 2px solid var(--text); outline-offset: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin: .75rem 0 0; font-size: .8rem; color: var(--muted); }
+.legend span::before { content: ''; display: inline-block; width: .7rem; height: .7rem; margin-right: .3rem; border-radius: .2rem; vertical-align: -.05rem; }
+.legend .done::before { background: var(--done); }
+.legend .partial::before { background: var(--partial); }
+.legend .missed::before { background: var(--missed); }
+.legend .unmarked::before { box-shadow: inset 0 0 0 1px var(--line); }
+
+ul.stats { grid-template-columns: repeat(4, 1fr); gap: .4rem; margin: 0 0 .5rem; }
+ul.stats li { display: grid; justify-items: center; gap: .1rem; padding: .6rem .25rem; grid-template-columns: none; text-align: center; }
+ul.stats strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+ul.stats span { font-size: .75rem; color: var(--muted); }
+ul.stats .done strong { color: var(--done); }
+ul.stats .partial strong { color: var(--partial); }
+ul.stats .missed strong { color: var(--missed); }
+
+.fields { display: grid; gap: .5rem; margin: 1.5rem 0; }
+.field {
+  display: grid; gap: .15rem; width: 100%; padding: .6rem 1rem; border: 1px solid transparent; border-radius: .8rem;
+  background: var(--card); text-align: left; min-height: 3.5rem;
+}
+.field .label { font-size: .8rem; color: var(--muted); }
+.field .value { white-space: pre-wrap; }
+.field .none { color: var(--muted); font-style: italic; }
+.field.editing { border-color: var(--done); }
+.field input, .field textarea, .field select {
+  width: 100%; padding: .35rem 0; border: 0; background: none; font: inherit; color: inherit; outline: none; resize: vertical;
+}
+.field .save { justify-self: end; min-height: 2.25rem; padding: .25rem .9rem; }

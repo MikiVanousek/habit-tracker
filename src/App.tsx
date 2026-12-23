@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
-import { dayOf, markKey, merge, parseBackup, project, update } from './model'
-import type { Entry, Habit, Status } from './model'
+import { STATES, dayOf, markKey, merge, parseBackup, project, update } from './model'
+import type { Details, Entry, Habit, HabitState, Status } from './model'
+import { Detail, STATE_LABEL } from './Detail'
 import type { LocalStore } from './store'
 import { phoneCheck, useUpdate } from './pwa'
 import type { PhoneCheck } from './pwa'
 
 declare const __BUILD__: string
+
+/** Export and import work and are tested, but are hidden until they get proper feedback. */
+const SHOW_BACKUP = false
 
 const CHOICES: { status: Status; icon: string; label: string }[] = [
   { status: 'done', icon: '✓', label: 'Done' },
@@ -54,61 +58,207 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
     }
   }, [])
 
-  const left = habits.filter((h) => !marks.has(markKey(h.id, state.day))).length
-  const title = new Date(`${state.day}T12:00`).toLocaleDateString('en-GB', {
-    weekday: 'long', day: 'numeric', month: 'long',
-  })
+  const [tab, setTab] = useState<Tab>('tracking')
+  const [filter, setFilter] = useState<Filter>('all') // kept while switching tabs
+  const [openId, setOpenId] = useState<string | null>(null) // the habit whose details are shown
+  const opened = habits.find((h) => h.id === openId)
+  const open = (id: string | null) => {
+    setOpenId(id)
+    scrollTo(0, 0)
+  }
+  const change = (habitId: string, fields: Details) => add([{ ...stamp(habitId), kind: 'set', ...fields }])
+
+  /** A new habit starts in the state being shown, or in the Queue when showing all. */
+  const addHabit = (name: string) => {
+    const habitId = crypto.randomUUID()
+    add([
+      { ...stamp(habitId), kind: 'habit', name },
+      { ...stamp(habitId), kind: 'set', state: filter === 'all' ? 'queue' : filter },
+    ])
+  }
 
   return (
-    <main>
-      {applyUpdate && (
-        <p class="banner">A new version is ready. <button type="button" onClick={applyUpdate}>Update</button></p>
-      )}
-      {state.error && <p class="banner error" role="alert">{state.error}</p>}
+    <>
+      <main>
+        {applyUpdate && (
+          <p class="banner">A new version is ready. <button type="button" onClick={applyUpdate}>Update</button></p>
+        )}
+        {state.error && <p class="banner error" role="alert">{state.error}</p>}
 
-      <h1>{title}</h1>
-      <p class="muted">
-        {habits.length === 0 ? 'Add your first habit below.' : left === 0 ? 'Everything is marked' : `${left} left to mark`}
-      </p>
+        {opened ? (
+          <Detail
+            key={opened.id}
+            habit={opened}
+            marks={marks}
+            today={state.day}
+            onBack={() => open(null)}
+            onChange={(fields) => change(opened.id, fields)}
+          />
+        ) : tab === 'tracking' ? (
+          <Today habits={habits.filter((h) => h.state === 'tracking')} marks={marks} day={state.day} onMark={mark} onOpen={open} />
+        ) : (
+          <>
+            <Explore habits={habits} filter={filter} onFilter={setFilter} onAdd={addHabit} onOpen={open} />
+            <Data entries={state.entries} onImport={add} onError={(error) => dispatch({ type: 'failed', error })} />
+          </>
+        )}
+      </main>
 
-      <ul>
-        {habits.map((h) => {
-          const current = marks.get(markKey(h.id, state.day))
-          return (
-            <li key={h.id} role="group" aria-label={h.name}>
-              <span>{h.name}</span>
-              {CHOICES.map((c) => (
-                <button
-                  key={c.status}
-                  type="button"
-                  class={c.status}
-                  aria-label={c.label}
-                  aria-pressed={current === c.status}
-                  onClick={() => mark(h, c.status)}
-                >
-                  {c.icon}
-                </button>
-              ))}
+      <nav role="tablist" aria-label="Views">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => {
+              setTab(t.id)
+              open(null)
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+    </>
+  )
+}
+
+type Filter = HabitState | 'all'
+
+/** Every habit, filtered by state with the chips at the top. */
+function Explore(p: { habits: Habit[]; filter: Filter; onFilter(f: Filter): void; onAdd(name: string): void; onOpen(id: string): void }) {
+  const shown = p.filter === 'all' ? p.habits : p.habits.filter((h) => h.state === p.filter)
+  const chips: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, ...STATES.map((s) => ({ id: s, label: STATE_LABEL[s] }))]
+  return (
+    <>
+      <h1>Explore</h1>
+      <div class="chips" role="group" aria-label="Show">
+        {chips.map((c) => (
+          <button key={c.id} type="button" aria-pressed={p.filter === c.id} onClick={() => p.onFilter(c.id)}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 ? (
+        <p class="muted empty">
+          {p.filter === 'all' ? 'No habits yet. Add one below.' : `No ${STATE_LABEL[p.filter].toLowerCase()} habits.`}
+        </p>
+      ) : (
+        <ul class="habits" aria-label="Habits">
+          {shown.map((h) => (
+            <li key={h.id} aria-label={h.name}>
+              <button type="button" class="row" onClick={() => p.onOpen(h.id)}>
+                <span>{h.name}</span>
+                {p.filter === 'all' && <span class={`state ${h.state}`}>{STATE_LABEL[h.state]}</span>}
+              </button>
             </li>
-          )
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
 
       <form
         onSubmit={(e) => {
           e.preventDefault()
           const input = e.currentTarget.elements.namedItem('name') as HTMLInputElement
           const name = input.value.trim()
-          if (name) add([{ ...stamp(crypto.randomUUID()), kind: 'habit', name }])
+          if (name) p.onAdd(name)
           input.value = ''
         }}
       >
         <input name="name" aria-label="New habit" placeholder="New habit" autocomplete="off" />
         <button type="submit">Add</button>
       </form>
+    </>
+  )
+}
 
-      <Data entries={state.entries} onImport={add} onError={(error) => dispatch({ type: 'failed', error })} />
-    </main>
+type Tab = 'tracking' | 'explore'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'tracking', label: 'Tracking' },
+  { id: 'explore', label: 'Explore' },
+]
+
+/** Today's check-in: unmarked habits on top, marked ones below, both in the same order. */
+function Today(p: {
+  habits: Habit[]
+  marks: Map<string, Status>
+  day: string
+  onMark(h: Habit, s: Status): void
+  onOpen(id: string): void
+}) {
+  // A habit that was just marked shrinks away in the top list before it shows up below.
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set())
+  const isMarked = (h: Habit) => p.marks.has(markKey(h.id, p.day))
+  const top = p.habits.filter((h) => !isMarked(h) || leaving.has(h.id))
+  const bottom = p.habits.filter((h) => isMarked(h) && !leaving.has(h.id))
+  const left = p.habits.filter((h) => !isMarked(h)).length
+
+  const mark = (h: Habit, s: Status) => {
+    if (!isMarked(h)) {
+      setLeaving((l) => new Set(l).add(h.id))
+      setTimeout(() => gone(h.id), 400) // in case animationend never comes (it can be skipped)
+    }
+    p.onMark(h, s)
+  }
+  const gone = (id: string) =>
+    setLeaving((l) => {
+      const next = new Set(l)
+      next.delete(id)
+      return next
+    })
+
+  const title = new Date(`${p.day}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+  const row = (h: Habit) => {
+    const current = p.marks.get(markKey(h.id, p.day))
+    return (
+      <li
+        key={h.id}
+        role="group"
+        aria-label={h.name}
+        class={leaving.has(h.id) ? 'leaving' : undefined}
+        onAnimationEnd={() => gone(h.id)}
+      >
+        <button type="button" class="name" onClick={() => p.onOpen(h.id)}>{h.name}</button>
+        {CHOICES.map((c) =>
+          c.status === 'partial' && !h.partial ? (
+            <span key={c.status} /> // keeps the other buttons lined up
+          ) : (
+            <button
+              key={c.status}
+              type="button"
+              class={c.status}
+              aria-label={c.label}
+              aria-pressed={current === c.status}
+              onClick={() => mark(h, c.status)}
+            >
+              {c.icon}
+            </button>
+          ),
+        )}
+      </li>
+    )
+  }
+
+  return (
+    <>
+      <h1>{title}</h1>
+      <p class="muted">
+        {p.habits.length === 0
+          ? 'Nothing is being tracked. Start a habit in Explore.'
+          : left === 0
+            ? 'Everything is marked'
+            : `${left} left to mark`}
+      </p>
+      {top.length > 0 && <ul aria-label="To mark">{top.map(row)}</ul>}
+      {bottom.length > 0 && (
+        <>
+          <h2 id="marked" class="small">Marked today</h2>
+          <ul aria-labelledby="marked">{bottom.map(row)}</ul>
+        </>
+      )}
+    </>
   )
 }
 
@@ -153,13 +303,13 @@ function Data(p: { entries: Entry[]; onImport(e: Entry[]): void; onError(e: stri
   const yes = (b: boolean) => (b ? '✓ yes' : '✗ no')
   return (
     <section>
-      <h2>Backup and phone check</h2>
-      <div class="buttons">
+      <h2>{SHOW_BACKUP ? 'Backup and phone check' : 'Phone check'}</h2>
+      {SHOW_BACKUP && <div class="buttons">
         <button type="button" onClick={exportFile}>Export</button>
         <label class="button">Import
           <input type="file" accept="application/json,.json" onChange={(e) => importFile(e.currentTarget)} />
         </label>
-      </div>
+      </div>}
       <dl>
         <dt>Running as installed app</dt><dd>{check && yes(check.installed)}</dd>
         <dt>Storage protected from cleanup</dt><dd>{check && yes(check.persistent)}</dd>

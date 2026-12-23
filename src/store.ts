@@ -6,8 +6,8 @@ export interface LocalStore {
   append(entries: Entry[]): Promise<void> // entries with a known id are left unchanged
 }
 
-const DB = 'miki-habit-tracker' // every project on <user>.github.io shares one origin, so keep this unique
-const TABLE = 'entries'
+export const DB = 'miki-habit-tracker' // every project on <user>.github.io shares one origin, so keep this unique
+export const TABLE = 'entries'
 
 let connection: Promise<IDBDatabase> | undefined
 

@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "pnpm build && pnpm preview --port 4173 --strictPort"
+      ],
+      "port": 4173
+    },
+    {
+      "name": "preview-sample",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "pnpm build && node --input-type=module -e \"const { SAMPLE } = await import('./tests/sample.ts'); process.stdout.write(JSON.stringify(SAMPLE))\" > dist/sample.json && pnpm preview --port 4174 --strictPort"
+      ],
+      "port": 4174
+    }
+  ]
+}
