@@ -8,7 +8,6 @@
 
 [![Test and deploy](https://github.com/MikiVanousek/habit-tracker/actions/workflows/deploy.yml/badge.svg)](https://github.com/MikiVanousek/habit-tracker/actions/workflows/deploy.yml)
 ![Runtime dependencies: 1](https://img.shields.io/badge/runtime_deps-1_(Preact)-673ab8)
-![Tests: 158](https://img.shields.io/badge/tests-158-2f6fd6)
 ![Works offline](https://img.shields.io/badge/works-offline-0e8f95)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6b7280)](LICENSE)
 
@@ -35,26 +34,13 @@
 - 🌍 **Time-zone proof** · A day is the day you saw, wherever you are. Fly across the date line and nothing moves.
 - 🔒 **Yours** · No account, no server, no tracking. The data lives in your browser.
 
-## How your data is kept
-
-Nothing is ever edited or deleted. Every tap **adds** an entry to a history, and the screen is worked out from it, with the latest entry winning.
-
-```mermaid
-flowchart LR
-  tap(["Tap"]) --> history[("History<br/>append-only")]
-  cloud[("Other devices<br/>(planned sync)")] -. merge .-> history
-  history --> screen(["What you see"])
-```
-
-This is what makes sync safe. Two devices can be apart for days and edit the same habit, and joining their histories always gives the same result on both, with nothing lost. A rename on one phone and a week of marks on another end up as one habit with the new name and every mark. Tests check this by simulating many devices with skewed clocks.
-
 ## Roadmap
 
 - [x] Daily check-in with done, partial and missed
 - [x] Statuses with colours, and custom statuses
 - [x] Calendar, stats and editable details
 - [x] Installable and offline, with the back gesture working
-- [x] Time-zone-safe days, and multi-device merging proven by tests
+- [x] Time-zone-safe days, ready for several devices
 - [ ] **Streaks.** Partial neither breaks nor extends one.
 - [ ] **Schedules.** Some days only, such as Mon, Wed and Fri, so rest days don't count as missed.
 - [ ] **Cloud sync, optional.** A small Apps Script in your own Google Sheet, so your data stays yours. Google sign-in is the alternative.
@@ -73,8 +59,8 @@ pnpm dev
 
 | Command | What it does |
 |---|---|
-| `pnpm test:data` | 89 logic tests, no browser, about 3 s: models, actions, time zones, devices apart for days |
-| `pnpm test:ui` | 69 tests that drive the built app in a phone-sized Chromium, the way a person would |
+| `pnpm test:data` | Logic tests, no browser, a few seconds: habits, marks, time zones, devices apart for days |
+| `pnpm test:ui` | Tests that drive the built app in a phone-sized Chromium, the way a person would |
 | `pnpm test` | Both. Every push to `main` runs them, then deploys to GitHub Pages. |
 
 **Stack:** Preact, TypeScript and Vite, with no router, state library or CSS framework. `src/model.ts` and `src/actions.ts` are pure logic, `src/store.ts` is the only file that touches storage, and the screens only draw. [CLAUDE.md](CLAUDE.md) has the rules that keep saved data safe.
