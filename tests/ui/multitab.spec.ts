@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import type { Entry } from '../../src/model'
-import { DB, TABLE, CHANNEL } from '../../src/store'
+import { DB, TABLE, CHANNEL, VERSION } from '../../src/store'
 import { SAMPLE } from '../sample'
 import { button, importDb, selected, start } from './helpers'
 
@@ -27,9 +27,9 @@ async function entriesStored(page: Page) {
 /** Writes entries straight into the shared database, as a sync arriving from another device would. */
 const arrive = (page: Page, entries: unknown[]) =>
   page.evaluate(
-    ({ entries, name, table, channel }) =>
+    ({ entries, name, version, table, channel }) =>
       new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open(name, 1)
+        const req = indexedDB.open(name, version)
         req.onsuccess = () => {
           const tx = req.result.transaction(table, 'readwrite')
           for (const e of entries) tx.objectStore(table).add(e)
@@ -39,7 +39,7 @@ const arrive = (page: Page, entries: unknown[]) =>
         }
         req.onerror = () => reject(req.error)
       }),
-    { entries, name: DB, table: TABLE, channel: CHANNEL },
+    { entries, name: DB, version: VERSION, table: TABLE, channel: CHANNEL },
   )
 
 test('marks made in two open tabs are all saved, and both tabs show them all after a reload', async ({ context, page }) => {

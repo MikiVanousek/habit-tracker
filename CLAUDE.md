@@ -25,7 +25,9 @@ A small personal PWA: Preact + TypeScript + Vite, hosted on GitHub Pages. Curren
 ## Structure
 - `src/model.ts`: pure logic. The entry format, `merge`, `project` (history → what screens show), days, stats, calendar months, the check-in split. No storage, DOM or clock.
 - `src/actions.ts`: pure. Every change the user can make, as the entries it adds. Clock, ids and today's day are passed in.
-- `src/store.ts`: the only file that touches storage. The local database is always used. Cloud sync will be an optional extra beside it, pulling and pushing entries through `merge`.
+- `src/store.ts`: the only file that touches storage. The local database is always used; entries from sync are saved there before anything shows them. Every local change also goes in an outbox until the Sheet confirms it.
+- `src/sync.ts`: pure sync with a Google Sheet: sends the outbox in batches, reads what other devices added. `src/useSync.ts`: the network and when to sync. `src/SyncSettings.tsx`: its part of Settings and the join prompt.
+- `apps-script/Code.gs`: the script the user pastes into their own Sheet. Plain old JavaScript (Apps Script); its logic is in `handle()`, which the tests run. Changes must keep working with copies already deployed: users don't redeploy.
 - `src/App.tsx`: the app shell, Tracking and Explore. `src/Detail.tsx`, `src/NewHabit.tsx`, `src/Settings.tsx`: the other screens. UI only renders and calls actions. Save first, then show.
 - `src/nav.ts`: screens kept in the browser history, so the back gesture works.
 - `src/colors.ts`: the 32 status colours. `src/style.css`: by component; layout comes from classes, never from plain elements.
@@ -34,5 +36,6 @@ A small personal PWA: Preact + TypeScript + Vite, hosted on GitHub Pages. Curren
 ## Tests
 - `tests/data/`: pure logic, no browser (`pnpm test:data`, under a second). Anything that isn't drawing goes in `model.ts` or `actions.ts` and is tested here.
 - `tests/ui/`: the built app in a phone-sized Chromium (`pnpm test:ui`). `pnpm test` runs both.
+- `tests/sheet.ts`: the real `Code.gs` on a pretend spreadsheet. Data tests sync simulated devices through it; UI tests answer the browser's requests to Google with it.
 - `tests/sample.ts`: the default database, six habits with varied history. Each test starts from an explicit database and a fixed time.
 - Backup buttons are hidden unless the address ends in `?backup`; their tests open it that way.

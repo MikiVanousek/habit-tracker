@@ -1,21 +1,27 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import type { Entry } from '../../src/model'
-import { DB, TABLE } from '../../src/store'
+import { DB, META, OUTBOX, TABLE, VERSION } from '../../src/store'
 import { SAMPLE } from '../sample'
 
 /** Every test begins from an explicit database and a fixed time. */
 export async function start(page: Page, db: Entry[] = SAMPLE, now = '2026-12-23T12:00:00+09:00', path = '/') {
   await page.clock.install({ time: new Date(now) })
   await page.goto(path)
-  await page.evaluate(seed, { db, name: DB, table: TABLE })
+  await page.evaluate(seed, { db, name: DB, version: VERSION, tables: [TABLE, OUTBOX, META] })
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 /** Writes the entries straight into the app's IndexedDB, as if saved earlier. */
-function seed({ db, name, table }: { db: Entry[]; name: string; table: string }) {
+function seed({ db, name, version, tables }: { db: Entry[]; name: string; version: number; tables: string[] }) {
+  const [table, outbox, meta] = tables as [string, string, string]
   return new Promise<void>((resolve, reject) => {
-    const req = indexedDB.open(name, 1)
+    const req = indexedDB.open(name, version)
+    req.onupgradeneeded = () => { // in case the app hasn't opened it yet: the same tables it makes
+      req.result.createObjectStore(table, { keyPath: 'id' })
+      req.result.createObjectStore(outbox, { keyPath: 'id' })
+      req.result.createObjectStore(meta)
+    }
     req.onsuccess = () => {
       const tx = req.result.transaction(table, 'readwrite')
       for (const e of db) tx.objectStore(table).put(e)

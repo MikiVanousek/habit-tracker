@@ -10,6 +10,9 @@ import { Settings } from './Settings'
 import { useScreen } from './nav'
 import type { Tab } from './nav'
 import type { LocalStore } from './store'
+import { readJoinLink } from './sync'
+import { useSync } from './useSync'
+import { JoinSync } from './SyncSettings'
 import { useUpdate } from './pwa'
 import { playFanfare, unlockSound } from './sound'
 
@@ -34,7 +37,7 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
     if (!entries) return
     entries = Array.isArray(entries) ? entries : [entries]
     return store.append(entries).then(
-      () => dispatch({ type: 'entriesAdded', entries }),
+      () => (dispatch({ type: 'entriesAdded', entries }), sync.soon()),
       (err) => dispatch({ type: 'failed', error: `Not saved: ${err}` }),
     )
   }
@@ -44,13 +47,14 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
   const ctx: act.Context = { stamp: () => stamp(state.entries), newId: () => crypto.randomUUID(), day: state.day }
   const mark = (habit: Habit, tapped: Status) => add(act.mark(marks, habit.id, state.day, tapped, ctx))
 
-  // Entries saved elsewhere (another tab, later sync) are read back in. merge() makes repeats harmless.
+  // Entries saved elsewhere (another tab, a sync) are read back in. merge() makes repeats harmless.
+  const reload = () =>
+    store.load().then(
+      (entries) => dispatch({ type: 'entriesAdded', entries }),
+      (err) => dispatch({ type: 'failed', error: `Could not read saved data: ${err}` }),
+    )
+  const sync = useSync(store, reload)
   useEffect(() => {
-    const reload = () =>
-      store.load().then(
-        (entries) => dispatch({ type: 'entriesAdded', entries }),
-        (err) => dispatch({ type: 'failed', error: `Could not read saved data: ${err}` }),
-      )
     const onVisible = () => document.visibilityState === 'visible' && reload()
     document.addEventListener('visibilitychange', onVisible)
     const stop = store.onChange(reload)
@@ -71,6 +75,7 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
     }
   }, [])
 
+  const [joining, setJoining] = useState(() => readJoinLink(location.hash)) // opened from "Link for another device"
   const nav = useScreen()
   const { tab, openId, adding } = nav.screen
   const [filter, setFilter] = useState<Filter>('all') // kept while switching tabs
@@ -114,6 +119,7 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
         onAddCategory={addCategory}
         onImport={add}
         onError={(error) => dispatch({ type: 'failed', error })}
+        sync={sync}
       />
     )
   }
@@ -126,6 +132,15 @@ export function App({ store, initial }: { store: LocalStore; initial: Entry[] })
         )}
         {state.error && <p class="banner error" role="alert">{state.error}</p>}
         {page}
+        {joining && (
+          <JoinSync
+            onAnswer={(yes) => {
+              history.replaceState(history.state, '', location.pathname + location.search) // the key leaves the address bar
+              if (yes) sync.join(joining).catch((err) => dispatch({ type: 'failed', error: (err as Error).message }))
+              setJoining(null)
+            }}
+          />
+        )}
       </main>
 
       <nav role="tablist" aria-label="Views">

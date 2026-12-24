@@ -4,6 +4,8 @@ import type { Category, Entry } from './model'
 import { colorStyle } from './colors'
 import { phoneCheck } from './pwa'
 import type { PhoneCheck } from './pwa'
+import { SyncSettings } from './SyncSettings'
+import type { Sync } from './useSync'
 
 declare const __BUILD__: string
 
@@ -19,6 +21,7 @@ type Props = {
   onAddCategory(name: string): void
   onImport(e: Entry[]): void
   onError(e: string): void
+  sync: Sync
 }
 
 export function Settings(p: Props) {
@@ -49,6 +52,8 @@ export function Settings(p: Props) {
         <input name="status" aria-label="New status" placeholder="New status" autocomplete="off" />
         <button type="submit">Add status</button>
       </form>
+
+      <SyncSettings sync={p.sync} onError={p.onError} />
 
       <Data entries={p.entries} onImport={p.onImport} onError={p.onError} />
     </>

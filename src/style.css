@@ -212,6 +212,20 @@ form.inline input {
 }
 .button { position: relative; display: inline-grid; align-items: center; overflow: hidden; }
 .button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sync .steps { list-style: decimal; padding-left: 1.4rem; margin: 0 0 1rem; display: grid; gap: .5rem; }
+.sync .steps a, .sync button.link { color: var(--text); text-decoration: underline; text-underline-offset: .15em; }
+.sync button.link { min-height: 0; padding: 0; border: 0; background: none; }
+.sync button.quiet { margin-top: 1rem; color: var(--muted); font-size: .9rem; }
+.sync .sync-state { margin: 0 0 .75rem; }
+.sync form.inline + .muted { margin-top: .75rem; }
+.sync .sync-state.failed { color: var(--missed); }
+.sync .join-link { margin-top: 1rem; }
+.sync .join-link .inline { display: flex; gap: .6rem; }
+.sync .join-link input {
+  flex: 1; min-width: 0; min-height: 2.75rem; padding: .5rem .75rem; font-size: .85rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: .6rem;
+}
+dialog.confirm .primary { border: 0; background: var(--text); color: var(--bg); font-weight: 600; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; }
 dt { color: var(--muted); }
 dd { margin: 0; }

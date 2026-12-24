@@ -392,23 +392,26 @@ export function update(state: State, msg: Msg): State {
 const isText = (x: unknown): x is string => typeof x === 'string'
 
 /**
- * Checks an import file. Throws instead of letting broken data into the history.
- * Entries from a newer version are accepted and kept: every entry needs v, id, at and kind,
- * and the kinds this version knows must have theirs. Unknown kinds and statuses pass through.
+ * Whether something is an entry this app can keep: every entry needs v, id, a readable time and a
+ * kind, and the kinds this version knows must have their fields. Unknown kinds and statuses pass,
+ * so entries from a newer version are kept. Used for imports and for everything sync brings in.
  */
+export function isEntry(e: any): e is Entry {
+  return !!(
+    e && e.v === 1 && isText(e.id) && isText(e.at) && !Number.isNaN(Date.parse(e.at)) && isText(e.kind) &&
+    (!['habit', 'mark', 'set', 'delete'].includes(e.kind) || isText(e.habitId)) &&
+    (e.kind !== 'category' || (isText(e.categoryId) && isText(e.name))) &&
+    (e.day === undefined || isText(e.day)) &&
+    (e.kind !== 'habit' || isText(e.name)) &&
+    (e.kind !== 'mark' || (isText(e.day) && (e.status === null || isText(e.status)))) &&
+    (e.kind !== 'set' || ['state', 'schedule', ...TEXT_FIELDS].every((f) => e[f] === undefined || isText(e[f])))
+  )
+}
+
+/** Checks an import file. Throws instead of letting broken data into the history. */
 export function parseBackup(text: string): Entry[] {
   const data: unknown = JSON.parse(text)
   if (!Array.isArray(data)) throw new Error('not a habit tracker backup')
-  for (const e of data) {
-    const ok =
-      e && e.v === 1 && isText(e.id) && isText(e.at) && !Number.isNaN(Date.parse(e.at)) && isText(e.kind) &&
-      (!['habit', 'mark', 'set', 'delete'].includes(e.kind) || isText(e.habitId)) &&
-      (e.kind !== 'category' || (isText(e.categoryId) && isText(e.name))) &&
-      (e.day === undefined || isText(e.day)) &&
-      (e.kind !== 'habit' || isText(e.name)) &&
-      (e.kind !== 'mark' || (isText(e.day) && (e.status === null || isText(e.status)))) &&
-      (e.kind !== 'set' || ['state', 'schedule', ...TEXT_FIELDS].every((f) => e[f] === undefined || isText(e[f])))
-    if (!ok) throw new Error('contains a broken entry')
-  }
+  if (!data.every(isEntry)) throw new Error('contains a broken entry')
   return data
 }
