@@ -132,3 +132,12 @@ test('statuses added in Settings come after the built-in ones and can be used', 
   expect(parseBackup(JSON.stringify([cat]))).toHaveLength(1) // needs no habitId
   expect(() => parseBackup(JSON.stringify([{ ...cat, name: 3 }]))).toThrow()
 })
+
+test('merge gives the same result whether the list it starts from is sorted or not', () => {
+  const shuffled = [...SAMPLE].reverse()
+  const fromScratch = merge(shuffled, [])
+  expect(fromScratch).toEqual(merge([], SAMPLE))
+  const late = { ...SAMPLE[0]!, id: 'zz-late', at: '2020-01-01T00:00:00.000Z' } // older than everything
+  expect(merge(merge([], SAMPLE), [late])[0]).toBe(late)
+  expect(merge(shuffled, [late, late]).filter((e) => e.id === 'zz-late')).toHaveLength(1)
+})

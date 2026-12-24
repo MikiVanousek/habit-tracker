@@ -73,18 +73,51 @@ export type View = {
 
 export const markKey = (habitId: string, day: string) => `${habitId}|${day}`
 
-/** By the real instant (an imported time may carry any offset), then by id, the same on every device. */
-const instant = (e: Entry) => Date.parse(e.at) || 0 // an unreadable time sorts first, the same everywhere
-const byTime = (a: Entry, b: Entry) => {
-  const t = instant(a) - instant(b)
-  return t ? t : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+/** An entry's real instant (an imported time may carry any offset); an unreadable one sorts first. */
+const instant = (e: Entry) => Date.parse(e.at) || 0
+const byId = (a: Entry, b: Entry) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+/** Sorts by time, then id, the same on every device. Each time is read once, not on every comparison. */
+function sortByTime(entries: Entry[]): Entry[] {
+  return entries
+    .map((e) => ({ e, t: instant(e) }))
+    .sort((a, b) => a.t - b.t || byId(a.e, b.e))
+    .map((x) => x.e)
 }
 
-/** Union by id. Running it twice changes nothing, which is what makes sync and import safe. */
+const knownIds = new WeakMap<Entry[], Set<string>>() // the ids in a merged list, kept for the next merge
+
+/**
+ * Union by id, sorted by time. Running it twice changes nothing, which is what makes sync and import
+ * safe. When `current` came from merge() it is known to be sorted, so new taps, which are newer
+ * than everything, are added at the end without sorting the rest again.
+ */
 export function merge(current: Entry[], incoming: Entry[]): Entry[] {
-  const byId = new Map(current.map((e) => [e.id, e]))
-  for (const e of incoming) if (!byId.has(e.id)) byId.set(e.id, e)
-  return [...byId.values()].sort(byTime)
+  if (!knownIds.has(current) && current.length > 1) {
+    // Not from merge(), so not known to be sorted or free of repeats: start over from scratch.
+    const first = new Map<string, Entry>()
+    for (const e of current) if (!first.has(e.id)) first.set(e.id, e)
+    current = sortByTime([...first.values()])
+    knownIds.set(current, new Set(first.keys()))
+  }
+  const ids = knownIds.get(current) ?? new Set(current.map((e) => e.id))
+  const fresh = new Map<string, Entry>()
+  for (const e of incoming) if (!ids.has(e.id) && !fresh.has(e.id)) fresh.set(e.id, e)
+  let result: Entry[]
+  if (!fresh.size) result = current
+  else {
+    const added = sortByTime([...fresh.values()])
+    const last = current.at(-1)
+    const first = added[0]!
+    const after = !last || instant(first) > instant(last) || (instant(first) === instant(last) && first.id > last.id)
+    result = after ? current.concat(added) : sortByTime(current.concat(added))
+  }
+  if (result !== current || !knownIds.has(result)) {
+    const all = new Set(ids)
+    for (const id of fresh.keys()) all.add(id)
+    knownIds.set(result, all)
+  }
+  return result
 }
 
 const STATUSES: readonly unknown[] = [null, 'done', 'partial', 'missed']
